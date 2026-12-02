@@ -1,7 +1,7 @@
 #!/bin/bash
-# Unit suite for the Windows delegation in cli/tests/verify.sh (decision 0014):
+# Unit suite for cli/tests/verify.sh: the Windows delegation (decision 0014) -
 # when a run moves to WSL, which tree it ships there, and how the verdict comes
-# back. `uname`, `wsl.exe` and `shellcheck` are stubs, and the stub `wsl.exe` runs
+# back - and the bare run's refusal when no base resolves. `uname`, `wsl.exe` and `shellcheck` are stubs, and the stub `wsl.exe` runs
 # its command with the local bash, so the suite needs no Windows host and no WSL.
 set -euo pipefail
 REPO="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
@@ -140,9 +140,18 @@ for switch in INTELLIGENCE_VERIFY_NATIVE=1 CI=true; do
     [ ! -s "$FAKE_WSL_LOG" ] || { echo "FAIL: $switch still called wsl.exe"; fail=1; }
 done
 
-echo "== a bare run with nothing to verify never starts WSL =="
+echo "== a bare run without a base refuses instead of diffing against HEAD =="
 git -C "$PROJ" -c user.email=t@t -c user.name=t add -A
 git -C "$PROJ" -c user.email=t@t -c user.name=t commit --quiet -m settle
+git -C "$PROJ" branch --quiet -M feature
+verify
+expect_rc "no base" 1
+expect "no base" "no merge-base with origin/main or main"
+expect "no base" "refusing to report success"
+expect_not "no base" "=== verify ok ==="
+[ ! -s "$FAKE_WSL_LOG" ] || { echo "FAIL: a run without a base called wsl.exe"; fail=1; }
+
+echo "== a bare run with nothing to verify never starts WSL =="
 git -C "$PROJ" branch --quiet -M main
 verify
 expect_rc "nothing applicable" 0

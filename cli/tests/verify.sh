@@ -144,7 +144,9 @@ gate() {
 }
 
 # The diff this branch adds on top of the default branch, plus whatever is still
-# uncommitted. Git failing to answer is a refusal, not an empty answer.
+# uncommitted. Git failing to answer is a refusal, not an empty answer, and so is
+# a base that does not resolve: diffing against HEAD instead would hide every
+# committed change and report success for a run that verified nothing.
 changed_paths() {
     local base="" upstream
     for upstream in origin/main main; do
@@ -155,8 +157,10 @@ changed_paths() {
             fi
         fi
     done
-    [ -n "$base" ] || base="$(git rev-parse --verify -q HEAD 2>/dev/null || true)"
-    [ -n "$base" ] || return 1
+    if [ -z "$base" ]; then
+        echo "no merge-base with origin/main or main — fetch the default branch, or name a scope." >&2
+        return 1
+    fi
 
     git diff --name-only "$base" || return 1
     git status --porcelain=1 | awk 'NF { print $NF }' || return 1
