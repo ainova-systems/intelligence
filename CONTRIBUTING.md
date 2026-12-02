@@ -51,7 +51,7 @@ bash cli/tests/verify.sh        # the gates your diff can affect
 bash cli/tests/verify.sh all    # shellcheck plus every CLI suite
 ```
 
-Without an argument it reads the diff against `main`, runs the applicable gates cheapest first, and prints the ones it skipped. `lint`, `lint-cli`, `lint-engine` and `tests` select a scope explicitly; CI calls those same scopes. Adding a gate means editing `cli/tests/verify.sh`, never the workflow.
+Without an argument it reads the diff against `main`, runs the applicable gates cheapest first, and prints the ones it skipped; when neither `origin/main` nor `main` gives it a merge-base it refuses rather than report success. `lint`, `lint-cli`, `lint-engine` and `tests` select a scope explicitly; CI calls those same scopes. Adding a gate means editing `cli/tests/verify.sh`, never the workflow.
 
 The lint gate needs `shellcheck` on `PATH` and refuses to report success without it. The unexpanded adapter template is intentionally excluded from its scope.
 
