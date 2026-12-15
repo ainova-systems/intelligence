@@ -486,8 +486,8 @@ while read -r ide frontier heavy standard light; do
 done <<'EOF'
 claude      fable                       opus                       sonnet                      haiku
 cursor      inherit                     inherit                    inherit                     inherit
-copilot     gpt-6.2-astra               gpt-6.2-astra              gpt-6.2-sol                 gpt-6-luna
-codex       gpt-6.2-astra               gpt-6.2-astra              gpt-6.2-sol                 gpt-6-luna
+copilot     gpt-6.3-astra               gpt-6.3-astra              gpt-6.2-sol                 gpt-6-luna
+codex       gpt-6.3-astra               gpt-6.3-astra              gpt-6.2-sol                 gpt-6-luna
 antigravity pro                         pro                        flash                       flash
 opencode    anthropic/claude-fable-5-2  anthropic/claude-opus-5-5  anthropic/claude-sonnet-5-5 anthropic/claude-haiku-5-5
 EOF
