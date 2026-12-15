@@ -268,7 +268,7 @@ one before any tag moves.
 were; with `next` unset, a stable release still points it at that version; with a
 newer preview on `next`, a stable release still leaves it alone.
 
-### 13. Cursor's terminal loads no agent the `cursor` adapter renders
+### 13. Cursor's terminal loads no agent from `.cursor/agents/`
 
 **Problem.** Cursor now documents itself as Grok Build: every `cursor.com/docs`
 page redirects to [docs.grok.com/build](https://docs.grok.com/build), and its
@@ -277,7 +277,8 @@ terminal reads the rules and skills the `cursor` adapter renders: the `*.mdc` fi
 directly in `.cursor/rules/` - an `alwaysApply: true` rule whole, a rule with
 `globs` or a `description` as a pointer the model reads when it applies - and every
 skill under `.cursor/skills/`, both once the folder is trusted. It loads project
-agents only from `.grok/agents/` and, for Claude compatibility, `.claude/agents/`:
+agents only from `.grok/agents/` and, for Claude compatibility, `.claude/agents/`,
+never from the `.cursor/agents/` the adapter renders:
 in a project whose only agent target is Cursor, `grok inspect` lists no project
 agent, while with the Claude target it lists each one from `.claude/agents/`. The
 published [rules page](https://docs.grok.com/build/agents-window/rules) still says
