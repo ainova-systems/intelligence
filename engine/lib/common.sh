@@ -1757,46 +1757,47 @@ get_model_default_var() {
     case "$1:$2" in
         # Claude Code's aliases resolve to the current Fable, Opus, Sonnet and
         # Haiku (https://code.claude.com/docs/en/model-config, checked
-        # 2026-11-18), so light takes `haiku` on every Claude-backed target
+        # 2026-12-15), so light takes `haiku` on every Claude-backed target
         # (decision 0029).
         claude:frontier)  IS_MODEL_DEFAULT="fable" ;;
         claude:heavy)     IS_MODEL_DEFAULT="opus" ;;
         claude:standard)  IS_MODEL_DEFAULT="sonnet" ;;
         claude:light)     IS_MODEL_DEFAULT="haiku" ;;
         # Cursor documents only `inherit` or a concrete model ID
-        # (https://cursor.com/docs/subagents, checked 2026-11-18), so every
-        # tier follows the session model unless the manifest pins one.
+        # (https://docs.grok.com/build/agents-window/subagents, where
+        # cursor.com/docs/subagents now redirects, checked 2026-12-15), so
+        # every tier follows the session model unless the manifest pins one.
         cursor:frontier)  IS_MODEL_DEFAULT="inherit" ;;
         cursor:heavy)     IS_MODEL_DEFAULT="inherit" ;;
         cursor:standard)  IS_MODEL_DEFAULT="inherit" ;;
         cursor:light)     IS_MODEL_DEFAULT="inherit" ;;
         # OpenAI has no model between Astra and Sol, so frontier and heavy
         # share Astra and render identically; reasoning effort comes from
-        # `effort:`, never the tier. Codex recommends GPT-6.2 Astra and Sol and
-        # calls GPT-6 Luna its most efficient model
-        # (https://learn.chatgpt.com/docs/models, checked 2026-11-18); Copilot
+        # `effort:`, never the tier. Codex recommends GPT-6.3 Astra and GPT-6.2
+        # Sol and calls GPT-6 Luna its most efficient model
+        # (https://learn.chatgpt.com/docs/models, checked 2026-12-15); Copilot
         # lists all three as GA
         # (https://docs.github.com/en/copilot/reference/ai-models/supported-models,
-        # checked 2026-11-18).
-        copilot:frontier) IS_MODEL_DEFAULT="gpt-6.2-astra" ;;
-        copilot:heavy)    IS_MODEL_DEFAULT="gpt-6.2-astra" ;;
+        # checked 2026-12-15).
+        copilot:frontier) IS_MODEL_DEFAULT="gpt-6.3-astra" ;;
+        copilot:heavy)    IS_MODEL_DEFAULT="gpt-6.3-astra" ;;
         copilot:standard) IS_MODEL_DEFAULT="gpt-6.2-sol" ;;
         copilot:light)    IS_MODEL_DEFAULT="gpt-6-luna" ;;
-        codex:frontier)   IS_MODEL_DEFAULT="gpt-6.2-astra" ;;
-        codex:heavy)      IS_MODEL_DEFAULT="gpt-6.2-astra" ;;
+        codex:frontier)   IS_MODEL_DEFAULT="gpt-6.3-astra" ;;
+        codex:heavy)      IS_MODEL_DEFAULT="gpt-6.3-astra" ;;
         codex:standard)   IS_MODEL_DEFAULT="gpt-6.2-sol" ;;
         codex:light)      IS_MODEL_DEFAULT="gpt-6-luna" ;;
         # Antigravity accepts only inherit|flash|pro
-        # (https://antigravity.google/docs/subagents, checked 2026-11-18), so
+        # (https://antigravity.google/docs/subagents, checked 2026-12-15), so
         # frontier and heavy share `pro` and standard and light share `flash`.
         antigravity:frontier)  IS_MODEL_DEFAULT="pro" ;;
         antigravity:heavy)     IS_MODEL_DEFAULT="pro" ;;
         antigravity:standard)  IS_MODEL_DEFAULT="flash" ;;
         antigravity:light)     IS_MODEL_DEFAULT="flash" ;;
         # OpenCode takes catalog IDs from models.dev
-        # (https://opencode.ai/docs/models/, checked 2026-11-10): the same
+        # (https://opencode.ai/docs/models/, checked 2026-12-15): the same
         # models Claude Code's aliases resolve to, which models.dev lists as
-        # its newest Fable, Opus, Sonnet and Haiku (checked 2026-11-18).
+        # its newest Fable, Opus, Sonnet and Haiku (checked 2026-12-15).
         opencode:frontier) IS_MODEL_DEFAULT="anthropic/claude-fable-5-2" ;;
         opencode:heavy)    IS_MODEL_DEFAULT="anthropic/claude-opus-5-5" ;;
         opencode:standard) IS_MODEL_DEFAULT="anthropic/claude-sonnet-5-5" ;;

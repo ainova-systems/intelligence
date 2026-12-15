@@ -4,6 +4,13 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.2]
+
+### Changed
+
+- Codex renders `tier: frontier` and `heavy` as `gpt-6.3-astra`, the Astra model Codex now recommends. To keep the earlier one, set `models.codex.frontier: gpt-6.2-astra` and `models.codex.heavy: gpt-6.2-astra`.
+- Copilot renders `tier: frontier` and `heavy` as `gpt-6.3-astra`, now generally available in Copilot. To keep the earlier one, set `models.copilot.frontier: gpt-6.2-astra` and `models.copilot.heavy: gpt-6.2-astra`.
+
 ## [0.30.1]
 
 ### Changed
