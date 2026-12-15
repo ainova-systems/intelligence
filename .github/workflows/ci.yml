@@ -439,7 +439,7 @@ jobs:
             grep -q '^name: "backend-developer"$' "$PROJ/.agents/agents/backend-developer.md"
             grep -q '^description: "Implements backend features: APIs, services"$' \
               "$PROJ/.agents/agents/backend-developer.md"
-            grep -q '^model: "pro"$' "$PROJ/.agents/agents/backend-developer.md"
+            grep -q '^model: "inherit"$' "$PROJ/.agents/agents/backend-developer.md"
             grep -q '^subagent: true$' "$PROJ/.agents/agents/backend-developer.md"
             test -f "$PROJ/.agents/skills/backend-add-endpoint/SKILL.md"
             grep -q "REFERENCE_MARKER" \
