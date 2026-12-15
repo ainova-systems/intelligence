@@ -38,7 +38,9 @@
 #     never the configured output, and selects skills by description.
 # Agents:
 #   - Converted to .agents/agents/<name>.md. `name` and `description` are
-#     required; `model` accepts only inherit|flash|pro; `subagent: true` with
+#     required; `model` accepts only inherit|flash|pro, and any other value
+#     makes Antigravity skip the agent without a word, so one renders
+#     `inherit` behind a warning (decision 0035); `subagent: true` with
 #     `mainAgent: false` matches how every other adapter exposes Intelligence
 #     agents — as delegates, not as chat personas. A readonly agent gets an
 #     explicit `tools:` allowlist.
@@ -222,10 +224,25 @@ sync_antigravity_agents() {
     if [ "${#files[@]}" -gt 0 ]; then
         load_model_tiers "$config_file" "antigravity"
 
-        local path tier access description name spec="" report="" LS=$'\x1e'
+        local path tier access description name spec="" report="" warned="|" LS=$'\x1e'
         while IFS=$'\x1f' read -r path tier access description; do
             name="${names[count]}"
             resolve_model_var "$tier"
+            # Only a manifest override can name a model outside the three, and
+            # rendering it would lose the agent, so it takes the session's.
+            case "$IS_MODEL" in
+                ""|inherit|flash|pro) ;;
+                *)
+                    case "$warned" in
+                        *"|${tier:-heavy}|"*) ;;
+                        *)
+                            warned+="${tier:-heavy}|"
+                            echo "WARNING: models.antigravity.${tier:-heavy} is '$IS_MODEL', but Antigravity loads an agent only when its model is inherit, flash or pro — ${tier:-heavy} agents render inherit, the session's model, instead" >&2
+                            ;;
+                    esac
+                    IS_MODEL="inherit"
+                    ;;
+            esac
 
             local header
             yaml_dq_escape_var "$name"

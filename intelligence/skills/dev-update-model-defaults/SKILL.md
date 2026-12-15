@@ -20,6 +20,9 @@ line that sync reports once it differs from the default.
    alias resolves to, or which models the page recommends or lists as generally
    available, and any minimum client version or access restriction it states. A
    model the vendor's page does not list is not a default, however widely reported.
+   Where an entry rests on behaviour no page documents - what Antigravity's `flash`
+   and `pro` run (decision 0035) - repeat the observation its decision records, once
+   the owner agrees: each run spends their account's quota.
 
 3. Classify each tier:
    - **unchanged** - the value, or the alias it is, already names the newest model

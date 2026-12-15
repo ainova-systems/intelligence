@@ -4,6 +4,16 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.3]
+
+### Changed
+
+- Antigravity renders `tier: frontier` and `heavy` as `model: inherit`, so those agents run the model the session runs, such as Gemini 4 Neon or Carbon, where `pro` ran Gemini 4 Hydrogen in every session. To keep the earlier mapping, set `models.antigravity.frontier: pro` and `models.antigravity.heavy: pro` (decision 0035).
+
+### Fixed
+
+- A `models.antigravity` value other than `inherit`, `flash` or `pro` renders `inherit` and sync prints one `WARNING:` line per tier, instead of an agent Antigravity skips without a word.
+
 ## [0.30.2]
 
 ### Changed
