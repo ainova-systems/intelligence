@@ -268,6 +268,35 @@ one before any tag moves.
 were; with `next` unset, a stable release still points it at that version; with a
 newer preview on `next`, a stable release still leaves it alone.
 
+### 13. Cursor's terminal loads no agent from `.cursor/agents/`
+
+**Problem.** Cursor now documents itself as Grok Build: every `cursor.com/docs`
+page redirects to [docs.grok.com/build](https://docs.grok.com/build), and its
+terminal is the `grok` command. The user guide `grok` 2.0.21 installs says the
+terminal reads the rules and skills the `cursor` adapter renders: the `*.mdc` files
+directly in `.cursor/rules/` - an `alwaysApply: true` rule whole, a rule with
+`globs` or a `description` as a pointer the model reads when it applies - and every
+skill under `.cursor/skills/`, both once the folder is trusted. It loads project
+agents only from `.grok/agents/` and, for Claude compatibility, `.claude/agents/`,
+never from the `.cursor/agents/` the adapter renders:
+in a project whose only agent target is Cursor, `grok inspect` lists no project
+agent, while with the Claude target it lists each one from `.claude/agents/`. The
+published [rules page](https://docs.grok.com/build/agents-window/rules) still says
+the terminal loads no `.mdc` file; the installed guide is the newer of the two.
+
+**Deliver.** A decision record that chooses who renders `.grok/agents/` - the
+`cursor` adapter, or a `grok` target alongside `cursor` - in the agent format the
+terminal documents, and what a project that also enables the Claude target does
+about the second copy of each agent. Then the adapter change it chooses, the Git
+policy existing projects receive through `intelligence init`, and the adapter's and
+README's documentation links moved to `docs.grok.com`.
+
+**Acceptance.** In a project that enables only the Cursor target, `grok inspect`
+lists every project agent; with the Claude target as well, it lists each agent
+once; the editor's rendered output is byte-identical to before; a project that has
+not run `intelligence init` since gets a `status --check` problem naming each new
+path.
+
 ## Adapter candidates
 
 Assessment date: September 5, 2026. “Existing” refers to current Intelligence code;
