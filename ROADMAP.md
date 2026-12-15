@@ -268,7 +268,7 @@ one before any tag moves.
 were; with `next` unset, a stable release still points it at that version; with a
 newer preview on `next`, a stable release still leaves it alone.
 
-### 13. Cursor's terminal sees no scoped rule and no skill
+### 13. Cursor's terminal sees only the rules `AGENTS.md` carries
 
 **Problem.** Cursor now documents itself as Grok Build: every `cursor.com/docs`
 page redirects to [docs.grok.com/build](https://docs.grok.com/build). Its editor
@@ -279,9 +279,11 @@ Its terminal, `grok`, reads rules only from `*.md` files in `.grok/rules/`,
 ([rules](https://docs.grok.com/build/agents-window/rules)), and project skills
 only from `.grok/skills/`, `.claude/skills/` and `.codex/skills/`
 ([skills](https://docs.grok.com/build/agents-window/skills)). In a project whose
-only agent target is Cursor, the terminal gets the always-on rules through
-`AGENTS.md`, but no path-scoped rule and no skill; with the Claude target enabled
-it falls back to `.claude/rules/` and `.claude/skills/`.
+only agent target is Cursor, the terminal gets the always-on rules `AGENTS.md`
+carries, but no path-scoped rule, no always-on rule the adapter renders as
+`.cursor/rules/<name>.mdc` instead - a local one, or one whose targets leave
+`agents` out (decision 0021) - and no skill; with the Claude target enabled it
+falls back to `.claude/rules/` and `.claude/skills/`.
 
 **Deliver.** A decision record that chooses how the terminal is served - the
 `cursor` adapter also rendering `.grok/rules/*.md` and `.grok/skills/`, or a
@@ -292,7 +294,8 @@ change it chooses, the Git policy existing projects receive through
 `docs.grok.com`.
 
 **Acceptance.** In a project that enables only the Cursor target, the `grok`
-terminal loads every path-scoped rule and every skill the editor loads; the
+terminal loads every rule and every skill the editor loads, path-scoped and
+always-on alike, including those `AGENTS.md` does not carry; the
 editor's rendered output is byte-identical to before; a project that has not run
 `intelligence init` since gets a `status --check` problem naming each new path.
 
