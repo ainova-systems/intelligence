@@ -1788,10 +1788,13 @@ get_model_default_var() {
         codex:standard)   IS_MODEL_DEFAULT="gpt-6.2-sol" ;;
         codex:light)      IS_MODEL_DEFAULT="gpt-6-luna" ;;
         # Antigravity accepts only inherit|flash|pro
-        # (https://antigravity.google/docs/subagents, checked 2026-12-15), so
-        # frontier and heavy share `pro` and standard and light share `flash`.
-        antigravity:frontier)  IS_MODEL_DEFAULT="pro" ;;
-        antigravity:heavy)     IS_MODEL_DEFAULT="pro" ;;
+        # (https://antigravity.google/docs/subagents, checked 2026-12-15), and
+        # flash and pro both ran Gemini 4 Hydrogen whatever the session ran
+        # (observed 2026-12-15). inherit runs the session's model, Gemini 4
+        # Neon or Carbon when the session has one, so frontier and heavy share
+        # it and standard and light share `flash` (decision 0035).
+        antigravity:frontier)  IS_MODEL_DEFAULT="inherit" ;;
+        antigravity:heavy)     IS_MODEL_DEFAULT="inherit" ;;
         antigravity:standard)  IS_MODEL_DEFAULT="flash" ;;
         antigravity:light)     IS_MODEL_DEFAULT="flash" ;;
         # OpenCode takes catalog IDs from models.dev

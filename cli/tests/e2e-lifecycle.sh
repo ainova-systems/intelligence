@@ -223,7 +223,7 @@ chk grep -Fqx 'globs:' "$FRESH/.agents/rules/intelligence-authoring.md"
 chknot grep -Fqx 'paths:' "$FRESH/.agents/rules/intelligence-authoring.md"
 chk grep -q 'intelligence/\*\*' "$FRESH/.agents/rules/intelligence-authoring.md"
 chk grep -Fqx 'name: "intelligence-architect"' "$FRESH/.agents/agents/intelligence-architect.md"
-chk grep -Fqx 'model: "pro"' "$FRESH/.agents/agents/intelligence-architect.md"
+chk grep -Fqx 'model: "inherit"' "$FRESH/.agents/agents/intelligence-architect.md"
 chk grep -Fqx 'model: "flash"' "$FRESH/.agents/agents/intelligence-operator.md"
 chk grep -Fqx 'subagent: true' "$FRESH/.agents/agents/intelligence-architect.md"
 chk grep -Fqx 'mainAgent: false' "$FRESH/.agents/agents/intelligence-architect.md"
@@ -618,7 +618,7 @@ EOF
 chk grep -Fqx '  - view_file' "$AGR/.agents/agents/auditor.md"
 chk grep -Fqx '  - grep_search' "$AGR/.agents/agents/auditor.md"
 chknot grep -Eq 'search_web|read_url_content' "$AGR/.agents/agents/auditor.md"
-chk grep -Fqx 'model: "pro"' "$AGR/.agents/agents/auditor.md"
+chk grep -Fqx 'model: "inherit"' "$AGR/.agents/agents/auditor.md"
 # access: full inherits the main agent's tools, which is Antigravity's default.
 chknot grep -q '^tools:' "$AGR/.agents/agents/builder.md"
 chk grep -Fqx 'trigger: glob' "$AGR/.agents/rules/scoped.md"
@@ -755,7 +755,11 @@ for name in typo-agent typo-twin; do
 done
 printf -- '---\nname: custom-agent\ndescription: "Custom"\ntier: review-deep\naccess: full\n---\n\n# Agent\n' \
     > "$TIERS/intelligence/agents/custom-agent.md"
-printf '%s\n' 'models:' '  claude:' '    review-deep: "claude-opus-5-5"' >> "$TIERS/intelligence.yaml"
+# Antigravity skips an agent whose model is not inherit, flash or pro without a
+# word, so an override naming a concrete model renders inherit and warns once
+# per tier (decision 0035); a valid one for a custom tier renders as written.
+printf '%s\n' 'models:' '  claude:' '    review-deep: "claude-opus-5-5"' \
+    '  antigravity:' '    heavy: gemini-4-neon-high' '    review-deep: pro' >> "$TIERS/intelligence.yaml"
 (cd "$TIERS" && IS_SUPPRESS_CLI_NOTE=1 bash "$CLI" sync > "$OUT/tiers-unknown.txt" 2>&1) \
     || { echo "FAIL: unknown-tier sync"; cat "$OUT/tiers-unknown.txt"; fail=1; }
 chk test "$(grep -Fc "no claude model for tier 'haevy'" "$OUT/tiers-unknown.txt")" -eq 1
@@ -763,6 +767,12 @@ chk grep -Fq "no codex model for tier 'haevy'" "$OUT/tiers-unknown.txt"
 chknot grep -Fq "no claude model for tier 'review-deep'" "$OUT/tiers-unknown.txt"
 chk grep -Fqx 'model: claude-opus-5-5' "$TIERS/.claude/agents/custom-agent.md"
 chknot grep -Fq "tier 'heavy'" "$OUT/tiers-unknown.txt"
+chk test "$(grep -c "^WARNING: models.antigravity.heavy is 'gemini-4-neon-high'" "$OUT/tiers-unknown.txt")" -eq 1
+chk grep -Fqx 'model: "inherit"' "$TIERS/.agents/agents/heavy-agent.md"
+chk grep -Fqx 'model: "inherit"' "$TIERS/.agents/agents/untiered-agent.md"
+chknot grep -Fq 'gemini-4-neon-high' "$TIERS/.agents/agents/heavy-agent.md"
+chk grep -Fqx 'model: "pro"' "$TIERS/.agents/agents/custom-agent.md"
+chknot grep -Fq 'models.antigravity.review-deep' "$OUT/tiers-unknown.txt"
 # `sync --compact` keeps only unindented WARNING: lines, so the warning must be
 # one: on a full render, and on the unchanged run that replays it.
 (cd "$TIERS" && IS_SUPPRESS_CLI_NOTE=1 bash "$CLI" sync --compact --force > "$OUT/tiers-compact.txt" 2>&1) \
@@ -771,6 +781,8 @@ chknot grep -Fq "tier 'heavy'" "$OUT/tiers-unknown.txt"
     || { echo "FAIL: unknown-tier compact replay"; cat "$OUT/tiers-replay.txt"; fail=1; }
 chk grep -q "^WARNING: no claude model for tier 'haevy'" "$OUT/tiers-compact.txt"
 chk grep -q "^WARNING: no claude model for tier 'haevy'" "$OUT/tiers-replay.txt"
+chk grep -q "^WARNING: models.antigravity.heavy is 'gemini-4-neon-high'" "$OUT/tiers-compact.txt"
+chk grep -q "^WARNING: models.antigravity.heavy is 'gemini-4-neon-high'" "$OUT/tiers-replay.txt"
 
 echo "== access renders per decision 0026 in every adapter =="
 # Each row of the decision's table, asserted on the rendered frontmatter: runner
