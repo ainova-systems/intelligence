@@ -268,6 +268,34 @@ one before any tag moves.
 were; with `next` unset, a stable release still points it at that version; with a
 newer preview on `next`, a stable release still leaves it alone.
 
+### 13. Cursor's terminal sees no scoped rule and no skill
+
+**Problem.** Cursor now documents itself as Grok Build: every `cursor.com/docs`
+page redirects to [docs.grok.com/build](https://docs.grok.com/build). Its editor
+still reads what the `cursor` adapter renders - `.cursor/rules/*.mdc`,
+`.cursor/agents/`, `.cursor/skills/` - and nothing there calls `.cursor/` legacy.
+Its terminal, `grok`, reads rules only from `*.md` files in `.grok/rules/`,
+`.cursor/rules/` and `.claude/rules/`
+([rules](https://docs.grok.com/build/agents-window/rules)), and project skills
+only from `.grok/skills/`, `.claude/skills/` and `.codex/skills/`
+([skills](https://docs.grok.com/build/agents-window/skills)). In a project whose
+only agent target is Cursor, the terminal gets the always-on rules through
+`AGENTS.md`, but no path-scoped rule and no skill; with the Claude target enabled
+it falls back to `.claude/rules/` and `.claude/skills/`.
+
+**Deliver.** A decision record that chooses how the terminal is served - the
+`cursor` adapter also rendering `.grok/rules/*.md` and `.grok/skills/`, or a
+`grok` target alongside `cursor` - and when the `cursor` target may be reported
+as obsolete, which cannot come before the editor reads `.grok/`. Then the adapter
+change it chooses, the Git policy existing projects receive through
+`intelligence init`, and the adapter's and README's documentation links moved to
+`docs.grok.com`.
+
+**Acceptance.** In a project that enables only the Cursor target, the `grok`
+terminal loads every path-scoped rule and every skill the editor loads; the
+editor's rendered output is byte-identical to before; a project that has not run
+`intelligence init` since gets a `status --check` problem naming each new path.
+
 ## Adapter candidates
 
 Assessment date: September 5, 2026. “Existing” refers to current Intelligence code;
