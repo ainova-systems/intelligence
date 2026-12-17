@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "concerns", "summary"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["fit", "concerns", "decline"] },
+    "concerns": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["security", "ux", "functionality", "compatibility", "architecture", "scope", "duplicate", "unclear"] }
+    },
+    "summary": { "type": "string", "maxLength": 1500 }
+  }
+}

@@ -1,0 +1,116 @@
+# The Operator workflow of this repository: GitHub issues become specs, then merge-ready pull requests.
+# operator/root.md says what each part does and what the owner decided; every key is documented in
+# the Operator repository's docs/manifest.md.
+contract: 1
+project: intelligence
+# The state - queue, claims, leases, screen records - in a folder on this host.
+state: { provider: file }
+# OPENROUTER_API_KEY for the screen, in a file only this user reads; never in the repository.
+envFile: ~/.config/operator/intelligence.credentials
+envKeys: [OPENROUTER_API_KEY]
+herdr:
+  workspace: intelligence
+root:
+  instructions: operator/root.md
+  args: ['--permission-mode', 'auto']
+pools:
+  # Slots w1 and w2: locked worktrees of this checkout the runtime creates and resets. More, one task
+  # each, only on the owner's request: `operator slot add slot --subject issue-<n>`.
+  slot:
+    workspaces:
+      w: { count: 2, cwd: '../intelligence-{name}', herdr: intelligence, worktree: true }
+workflows:
+  issues:
+    triggers:
+      - { every: 5m, run: discover }
+      - { on: poke, run: discover }       # operator trigger issues poke: look now
+    operations:
+      # Reads open issues and their pull requests and asks for each one's next phase. One pass at a time.
+      discover: { kind: script, command: node operator/discover.mjs, timeout: 3m, exclusive: true }
+      # Judges the text of an issue from outside the maintainer team with two decision models through
+      # OpenRouter's Decisions API: no agent, no tools, only probabilities (operator/screen-checks.json).
+      screen: { kind: script, command: node operator/screen.mjs, timeout: 3m, retries: 2, retryDelay: 15m }
+      # Codex judgements in this checkout's read-only sandbox, each answering a JSON schema that
+      # verdict.mjs records; discovery reads the records and decides what follows.
+      assess:
+        kind: agent
+        engine: codex
+        schema: operator/checks/assess.schema.json
+        then: assess-verdict
+        timeout: 20m
+        retries: 1
+        retryDelay: 15m
+        args: ['-c', 'model_reasoning_effort="high"']
+        prompt: >-
+          Assess the GitHub issue in the operation input file {input} exactly as
+          operator/checks/assess.md in this repository describes, and answer only with the JSON the
+          output schema requires.
+      assess-verdict: { kind: script, command: node operator/verdict.mjs assess, timeout: 2m }
+      plan-review:
+        kind: agent
+        engine: codex
+        schema: operator/checks/plan-review.schema.json
+        then: plan-review-verdict
+        timeout: 20m
+        retries: 1
+        retryDelay: 15m
+        args: ['-c', 'model_reasoning_effort="high"']
+        prompt: >-
+          Review the spec of the pull request in the operation input file {input} exactly as
+          operator/checks/plan-review.md in this repository describes, and answer only with the JSON
+          the output schema requires.
+      plan-review-verdict: { kind: script, command: node operator/verdict.mjs plan-review, timeout: 2m }
+      review:
+        kind: agent
+        engine: codex
+        schema: operator/checks/review.schema.json
+        then: review-verdict
+        timeout: 30m
+        retries: 1
+        retryDelay: 15m
+        args: ['-c', 'model_reasoning_effort="high"']
+        prompt: >-
+          Review the pull request in the operation input file {input} exactly as
+          operator/checks/review.md in this repository describes, and answer only with the JSON the
+          output schema requires.
+      review-verdict: { kind: script, command: node operator/verdict.mjs review, timeout: 2m }
+      # Claude in a slot, one session per issue kept across its phases.
+      plan:
+        kind: agent
+        engine: claude
+        pool: slot
+        placement: herdr
+        tabs: per-subject
+        timeout: 1h
+        retries: 1
+        retryDelay: 15m
+        args: ['--permission-mode', 'auto']
+        prompt: >-
+          Follow operator/phases/plan.md in this working directory for the operation input file
+          {input}, and write the operation result (contract 1) to {result}.
+      implement:
+        kind: agent
+        engine: claude
+        pool: slot
+        placement: herdr
+        tabs: per-subject
+        timeout: 3h
+        retries: 1
+        retryDelay: 15m
+        args: ['--permission-mode', 'auto']
+        prompt: >-
+          Follow operator/phases/implement.md in this working directory for the operation input file
+          {input}, and write the operation result (contract 1) to {result}.
+      fix:
+        kind: agent
+        engine: claude
+        pool: slot
+        placement: herdr
+        tabs: per-subject
+        timeout: 2h
+        retries: 1
+        retryDelay: 15m
+        args: ['--permission-mode', 'auto']
+        prompt: >-
+          Follow operator/phases/fix.md in this working directory for the operation input file
+          {input}, and write the operation result (contract 1) to {result}.

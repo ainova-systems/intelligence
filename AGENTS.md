@@ -17,6 +17,8 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 | Agent | Tier | Access | Description |
 |-------|------|--------|-------------|
+| spec-architect | heavy | full | Software architect for specs, decision records, and module boundaries. Designs and documents; writes contracts and skeletons, never feature code. |
+| spec-docs-writer | standard | full | Keeps documentation, decision records, and intelligence artifacts in sync with the code. Documentation engineer, not a marketer. |
 | dev-code-reviewer | standard | readonly | Reviews pending changes and pull requests for correctness, conventions, boundaries, tests, and security. Read-only. |
 | dev-qa-verifier | standard | readonly | Executes a change's declared verification steps against the running software and reports what was observed. Read-only. |
 | dev-test-engineer | standard | full | Test strategy and coverage across unit, integration, contract, and end-to-end levels. Builds the net that makes AI-paced change safe. |
@@ -27,6 +29,21 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 | Skill | Description |
 |-------|-------------|
+| spec-answer | Resolves a blocked spec's open decisions with the developer, one at a time, records what each answer changed, and corrects an earlier answer on request. Questions owned by someone outside the session stay open. |
+| spec-approve | Records the owner's approval of a reviewed spec: the autonomous queue's entry, or the supervised approval line when the profile asks for one. Under the default supervised setting a plan with no open question is already approved. |
+| spec-audit-docs | Audits documentation claims against the code and classifies each mismatch as drift or violation. Read-only by default. |
+| spec-cancel | Retires a spec as cancelled or superseded with the reason recorded, and reconciles the docs it had drafted. |
+| spec-close | Confirms a merged spec actually shipped - PR merged, steps ticked, docs reconciled - then archives it per the project's convention. |
+| spec-continue | Resumes an in-progress spec: audits inherited work for drift, then continues from the first unticked work step. |
+| spec-create | Turns a stated task or captured brief into a spec's requirements when no tracker item covers it, then hands to spec-plan. Tracker intake is spec-pull. |
+| spec-decision | Records an architecture decision behind a three-condition gate. A standing law belongs in its rule, behavior in the feature doc - not here. |
+| spec-document | Writes or updates one documentation artifact - feature, rule, glossary, model, or architecture - from what the code actually does. |
+| spec-execute | Executes a planned spec through parallel subagents, one testable slice each, gates re-run until dry, and takes an in-scope fix in the developer's words, also on a finished plan. Refuses while any question on the spec stays open. |
+| spec-execute-next | Picks the highest-value approved spec, drives it to an outcome-labeled pull request, and resets the workspace. Autonomous mode only. |
+| spec-init | Scaffolds the in-repo docs substrate for spec-driven work and migrates existing documentation into it. Runs once, after `dev-init`, before the first spec. |
+| spec-plan | Writes the plan for a spec whose requirements already exist - coverage, approach, and checkboxed steps that each name an outcome, a place, an executor and a check - and replans it in place when scope changes. Both intakes hand off here. |
+| spec-pull | Pulls one tracker item into a spec, read-only against the tracker, and updates that same spec in place on every re-run. With no tracker item, spec-create is the path. |
+| spec-validate | Fact-checks a planned spec against the repository before execution and turns each gap into an open question that may re-block. Read-only on code. |
 | dev-deliver | Runs one task from the owner's first sentence to a released change through whichever skills the project ships for each phase, pausing only at phase boundaries. Executing an already-planned spec, and stopping at the pull request, is spec-execute. |
 | dev-deliver-next | Picks the next non-conflicting item from the project's work queue - or the next N, each in its own worktree - and runs dev-deliver on it, then returns the checkout to the integration branch. |
 | dev-handoff | Writes a self-contained prompt a fresh session pastes to continue this work, for when context runs short or a session ends. |
@@ -58,6 +75,8 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 ### Rules
 
+- spec-discipline (global)
+- spec-orchestration (global)
 - dev-context-engineering (global)
 - dev-rollback-safety (global)
 - dev-skill-first (global)
@@ -79,6 +98,71 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 ## Project Context
 
 <!-- Inlined from always-on rules in intelligence/rules/ -->
+
+
+# Spec Discipline
+
+A spec makes AI output reviewable: review becomes output-versus-standard instead of reconstructing intent from a diff. Apply it where it pays:
+
+- **Implement directly**: small, clear, single-module, no contract changes.
+- **Spec first**: multi-module, contract or API change, new feature, migration risk. Intake is `spec-pull` when a tracker item exists or could be made (it carries provenance and drift keys), `spec-create` for a change no tracker item covers; either way `spec-plan` writes the plan before execution.
+- A boundary-crossing change always gets a written contract - every unwritten boundary is an implied contract someone will break.
+- No spec ceremony bigger than the change, and a plan is never proof of correctness - the gates decide.
+
+## One change, two files, one key
+
+A spec is a folder `NNN-<slug>/` holding `NNN-requirements.md` (WHAT: EARS acceptance criteria, source, provenance) and `NNN-plan.md` (HOW: coverage, approach, checkboxed work steps). `NNN` is the folder's key (profile `spec_folder`): the next free number, or with `date-id` the creation date plus the tracker item id, `<yyMMdd>-<item id>` (the date alone when no item covers the change), which parallel branches cannot collide on. Both files carry the key, so ten open specs never produce ten identical editor tabs. **One item, one spec, for the life of the item**: when the source moves, a re-pull updates the spec in place; a revision never spawns a second folder - git already holds every past version.
+
+A committed plan holds only what stays true after the commit: no uncommitted-file lists, branch distances, tool versions, line numbers or drifting counts.
+
+## Status follows artifacts
+
+Status is read from what exists, never written as a second answer to a question the files already answer, and `spec.mjs status` (`spec-validate`) is its one reader: requirements only = `requirements`; an open question standing, or any line under `## Open questions` that is not one = `blocked`; plan present, no open question = `planned`; work steps partially ticked = `in-progress`; all ticked = `completed`. One state cannot be read from artifacts - an abandoned spec looks exactly like one nobody started - so `cancelled` is written, with reason and date, and only by `spec-cancel`. Autonomous mode adds one more written signal, the owner's queue decision (`spec-approve`); see `spec-orchestration`.
+
+With profile `approval: explicit`, a supervised plan also needs the line `spec-approve` writes as the plan's last line, `approved: <name> <yyyy-mm-dd> <digest>`, the digest being `git hash-object` of the requirements file. While that digest matches, the plan reads `approved`; once the requirements move it reads `stale` until `spec-plan` replans, which removes the line.
+
+## Questions
+
+- **An open question blocks execution, never planning.** The plan is written and the question lives in it; `spec-execute` refuses while one stands and names each.
+- **A question is a fact or a decision.** A fact (a path, a sibling, a command, an executor, what the code does) is found by the agent in the tracker, the docs and the code; one the plan got wrong is a `[plan error]` that `spec-plan` fixes. A decision has more than one defensible answer that nothing in the repository settles and no sensible default covers, and only decisions reach a person.
+- **A decision has the three-part shape**: options (`Context:` with the precedents checked, `Suggested:` with what it changes and its evidence, each `Other option:`), `Keep it open:`, and `Your answer:`, plus `Depends on: <n>` when its suggestion rests on another answer. Its number names it for the life of the plan. Decisions are asked one at a time, each once its dependencies are answered, as `dev-working-with-people` asks a question.
+- **An answered question is its one line plus `Answer:` and `Changed:`**; the evidence stays in git history, and `spec-answer` can correct an answer later.
+- A requirement no step can deliver becomes an open question, never a line in "Risks" - the plan's coverage table enforces this.
+
+## Resources
+
+A spec resolves every resource it requires and stores none: evidence (a render, a screenshot) goes to a gitignored scratch dir; a product asset (an icon, a font, a static file the build ships) enters the product tree via a work step; content goes to the system that owns it, named as a field. An asset merely mentioned is an asset nobody is bringing.
+
+## The docs chain
+
+Feature docs (behavior today) link to a spec (this change) link to code, found by convention not search. At execution end the spec folds back into updated feature docs, durable rules, and decision records (`spec-execute` Phase D, `spec-decision`, `spec-audit-docs`).
+
+
+# Orchestration
+
+How a planned spec is executed. Spec content, files, status, and questions belong to `spec-discipline`; this rule owns only the run.
+
+- **Two execution modes** (profile `execution_mode`). `supervised` (default): plan presence with no open question is the approval - no approve ceremony - and execution ends with changes left uncommitted on the feature branch; the developer reviews the diff and runs the git flow. Profile `approval` and `execute_through` change both ends (`spec-execute`). `autonomous`: the owner fills a queue via `spec-approve`, `spec-execute-next` drains it; execution commits at milestones and ends at an outcome-labeled PR.
+- **Consistency first.** The spec is the contract; matching the spec, the rules, and the product's precedent outranks speed and cleverness. Precedent is how the product already does the same thing: its UI and copy, API contracts, where it keeps data, decisions taken, glossary. A retired precedent (deprecated, or replaced by a current convention or decision) is never copied; a project may list them in the shape of `spec-retired-conventions`. Rules win over plans - flag and override.
+- **Delegate by pointers.** A subagent this run starts gets a fresh context carrying only pointers - what to read and which inline skills to invoke - never re-explained instructions, the #1 source of cross-session divergence. A forked skill (`context: fork`) is never one it invokes: it already is a worker, so the orchestrator runs it itself. The prompt's parts are `spec-execute` > Phase C.
+- **One subagent = one testable slice**, never a layer. Parallel by default when file sets are disjoint.
+- **No new pattern without a cited precedent.** An element the product has no precedent for is a decision the plan puts to the developer, never one an executor makes.
+- **Cross-cutting gate before every commit**: grep removed/renamed symbols across the whole tree; only the orchestrator sees across subagent scopes.
+- **A step is ticked only when a re-run of its gate comes back dry.**
+- **PR labels (autonomous).** A run ends at a labeled PR: exactly one outcome (`ai:completed` | `ai:manual` | `ai:failed`) plus the success factors it earned, each fresh at the head commit - meanings and writers in `git-workflow`. Autonomous runs never merge.
+- **Conflict gate.** Never start work whose file scope overlaps an open PR; one task = one branch = one PR.
+
+## Where a finding goes
+
+| A finding after planning | goes to |
+|---|---|
+| A comment on the open pull request | `git-finalize-pr`, in its next round |
+| Any other fix inside the spec's scope, finished plans included | `spec-execute <spec> <text>` |
+| A change of scope | the intake again, then `spec-plan` replans in place |
+| Outside the spec's scope, before merge | `## Review findings`, for the developer |
+| Work after the merge | a new task draft for the developer, or a record where profile `defect_log` points |
+
+With profile `tracker_writes: scope-notes`, a scope change is also posted to the tracker item as one short note, on the developer's yes to its exact text (`dev-working-with-people`, `dev-external-writes`), and the next `spec-pull` reads it as scope. The default `none` writes nothing to the tracker.
 
 
 # Context Engineering
@@ -254,12 +338,16 @@ auto-detect what is absent.
 
 ## Documentation
 
-- specs_dir: none
+- specs_dir: docs/specs
+- spec_grouping: yearly
+- spec_folder: date-id
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions
 - adr_naming: numbered
 - execution_mode: supervised
+- approval: implicit
+- execute_through: pr
 
 ## Tracker
 
@@ -316,8 +404,11 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 ## Working copy
 
-Work in this repository's own checkout, on a short-lived branch as `git-workflow`
-describes. Never create or work in a `git worktree` of it: the owner's instruction.
+Work in the checkout you were started in, on a short-lived branch as `git-workflow`
+describes. Never create a `git worktree` of this repository: the owner's instruction.
+The one exception is the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+runtime creates, locks and resets for its runs (`operator/root.md`). A run started in a
+slot works there and creates no other.
 
 ## Release status
 

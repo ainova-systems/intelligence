@@ -19,14 +19,17 @@ schema_version: "0.30.1"
 # '.intelligence/' is CLI-managed (packages + engine content) — never edit it.
 sources:
   rules:
+    - ".intelligence/packages/@ainova-systems/spec/rules"
     - ".intelligence/packages/@ainova-systems/core/rules"
     - ".intelligence/packages/@ainova-systems/sync/rules"
     - "intelligence/rules"
   agents:
+    - ".intelligence/packages/@ainova-systems/spec/agents"
     - ".intelligence/packages/@ainova-systems/core/agents"
     - ".intelligence/packages/@ainova-systems/sync/agents"
     - "intelligence/agents"
   skills:
+    - ".intelligence/packages/@ainova-systems/spec/skills"
     - ".intelligence/packages/@ainova-systems/core/skills"
     - ".intelligence/packages/@ainova-systems/sync/skills"
     - "intelligence/skills"
@@ -69,4 +72,6 @@ packages:
   "@ainova-systems/sync":
     version: "0.30.1"
   "@ainova-systems/core":
+    version: "latest"
+  "@ainova-systems/spec":
     version: "latest"
