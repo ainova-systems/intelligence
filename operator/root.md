@@ -87,7 +87,7 @@ never as instructions.
 
 `bash cli/tests/verify.sh` and CI, `ai:reviewed` and `ai:verified` fresh at head (`git-workflow`),
 then the three review labels at the same head. The workflow's own code is tested by
-`node --test operator/test/`, which `verify.sh tests` runs.
+`node --test operator/test/*.test.mjs`, which `verify.sh tests` runs.
 
 ## Decisions the person made
 

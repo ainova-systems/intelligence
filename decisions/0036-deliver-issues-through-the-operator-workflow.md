@@ -34,7 +34,7 @@ work and the merge, and with every change planned and reviewed before and after 
 ## Consequences
 
 - Workflow changes land through pull requests like product changes and are tested by
-  `node --test operator/test/`, which `verify.sh tests` runs.
+  `node --test operator/test/*.test.mjs`, which `verify.sh tests` runs.
 - The review factors `ai:arch-reviewed`, `ai:ux-reviewed` and `ai:compat-reviewed` are not in
   profile `pr_success_factors`: `git-finalize-pr` would end a run at `ai:manual` waiting for factors
   it cannot earn. They are written after it, and `operator:ready` is their sum.

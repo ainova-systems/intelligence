@@ -126,7 +126,8 @@ run_suites() {
     # and screen scripts, run the same way.
     banner "test: operator workflow"
     if command -v node >/dev/null 2>&1; then
-        node --test operator/test/ || rc=1
+        # Files, not the folder: Node before 22 reads a folder argument as a module.
+        node --test operator/test/*.test.mjs || rc=1
     else
         skipped+=("tests: operator workflow — node is not on PATH")
         echo "skipped: node is not on PATH"
