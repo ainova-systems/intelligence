@@ -344,6 +344,8 @@ argument-hint: "<route-name>"
 4. Report the changed route and verification.
 ```
 
+Write `argument-hint` as one quoted string. Use `<name>` for a required argument, `[name]` for an optional one and `|` between alternatives. For example, `argument-hint: "<enable|disable> <adapter> [--preview]"` requires one action and an adapter name. The preview flag is optional. Omit the field for a skill that takes no arguments.
+
 Standard optional fields (`license`, `compatibility`, `metadata`, `allowed-tools`) and tool extensions pass through unchanged. `effort:` is the exception: sync renders it per tool, as [Effort mappings](#effort-mappings) describes. `targets:` and `exclude_targets:` select the adapters that receive the skill and are removed from every copy ([Selecting adapters](#selecting-adapters)).
 
 `disable-model-invocation: true` makes a skill one only a person starts, as a slash command. The flag hides the procedure, not the act: Claude Code keeps the skill's description out of the model's context, so a request in words such as "commit this" never reaches the skill and is carried out without its checks. Keep the flag for a skill that starts a named person's decision, such as approving a plan, moving versions or changing adapters; the person typing the command after seeing what it acts on is the yes, so the skill does not ask again. A skill with side effects stays model-invocable, and its description names the requests that should reach it.
