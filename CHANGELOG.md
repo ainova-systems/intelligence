@@ -4,6 +4,17 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.4]
+
+### Fixed
+
+- `sync --check` waits up to ten seconds for a writer and checks the project after it acquires the lock.
+- `init` uses plain hyphens in new manifest comments and preserves existing manifests.
+
+### Documentation
+
+- The skill conventions explain how to write required arguments, optional arguments and alternatives in `argument-hint`.
+
 ## [0.30.3]
 
 ### Changed

@@ -224,9 +224,11 @@ second writer refuses, naming the holder's process and host. `sync --check` hold
 the lock too, because it may restore the store and compares a copy of the
 outputs, but it marks the lock as a check: a writing command that finds a check
 holding it prints that it is waiting and waits up to five minutes for each such
-check before refusing. A check itself never waits in line: it refuses any holder
-at once. One that arrives just as a lock is released can still take it first,
-and a waiting writer then waits for that check too. A lock is taken over only
+check before refusing. A check refuses another check at once. If a writer holds
+the lock, the check reports the wait on stderr and retries for up to ten seconds
+in total. It checks the project after acquiring the lock. If the lock stays
+busy, the check exits 1 with a lock diagnostic and no verdict. Exit 2 still
+means that sync would change the generated files. A lock is taken over only
 when no process of its holder's process group remains on this machine — a
 killed wrapper whose render still runs keeps it — or when it never got an owner
 and is older than a minute. An abandoned takeover is reported for a person to

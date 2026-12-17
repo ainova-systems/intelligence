@@ -18,10 +18,9 @@
 # a holder that is a check marks its lock with a `kind` file, and a writing
 # command that finds such a holder waits for it instead of refusing (decision
 # 0022): a status check that runs every few minutes must never make the
-# person's own sync fail. A check never waits in line — it refuses any holder
-# at once — so it is never queued behind a writer; one that arrives as a lock is
-# released can still take it first, and the waiting writer's bound then starts
-# again for that check. A writing holder is refused at once, as before.
+# person's own sync fail. A check waits briefly for a writer to finish, but
+# refuses another check at once to avoid queuing ahead of a waiting writer
+# (decision 0037). Two writers still refuse each other at once.
 
 SYNC_LOCK_HELD=""
 SYNC_LOCK_TOKEN=""
@@ -31,6 +30,8 @@ SYNC_LOCK_KIND=""
 # How long a writer waits for each check that holds the lock, in seconds. Kept
 # in the environment only so the lock suite can exercise the bound quickly.
 SYNC_LOCK_CHECK_WAIT="${INTELLIGENCE_SYNC_LOCK_CHECK_WAIT:-300}"
+# A check has one short budget even if a different writer takes over.
+SYNC_LOCK_WRITER_WAIT="${INTELLIGENCE_SYNC_LOCK_WRITER_WAIT:-10}"
 
 sync_lock_now() {
     if [ -n "${EPOCHSECONDS:-}" ]; then
@@ -148,8 +149,6 @@ sync_lock_remove_tmpdirs() {
 SYNC_LOCK_TMPDIRS=()
 
 # sync_lock_acquire <root> — take <root>/.intelligence/sync.lock, or refuse.
-# A writer waits for each check that holds it for up to SYNC_LOCK_CHECK_WAIT
-# seconds; a check refuses at once.
 sync_lock_acquire() {
     local root="$1" lock="$1/.intelligence/sync.lock" took age="" started="$SECONDS" told=0 ownerless=""
     local holder="" seen
@@ -187,6 +186,10 @@ sync_lock_acquire() {
             SYNC_LOCK_HELD="$lock"
             return 0
         fi
+        if [ "$SYNC_LOCK_KIND" = check ]; then
+            # Count the brief ownerless gaps between successive writers too.
+            [ $((SECONDS - started)) -lt "$SYNC_LOCK_WRITER_WAIT" ] || break
+        fi
         if [ "$SYNC_LOCK_KIND" != check ] && sync_lock_held_by_check "$lock"; then
             # A later ownerless moment belongs to another holder's start or
             # release, and gets its own few seconds.
@@ -222,6 +225,12 @@ sync_lock_acquire() {
             # still starting.
             [ -n "$ownerless" ] || ownerless="$SECONDS"
             [ $((SECONDS - ownerless)) -lt 3 ] || break
+        elif [ "$SYNC_LOCK_KIND" = check ] && ! sync_lock_held_by_check "$lock"; then
+            ownerless=""
+            if [ "$told" = 0 ]; then
+                echo "waiting for a writer to release $lock" >&2
+                told=1
+            fi
         else
             break
         fi
