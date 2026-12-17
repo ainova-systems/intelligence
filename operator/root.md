@@ -34,6 +34,7 @@ decides each issue in `operator/lib/plan.mjs`:
 | maintainer's issue assessed `fit` | `plan` |
 | anything else assessed | waits for `operator:accepted` (`operator:needs-acceptance` when not `fit`) |
 | accepted after every judgement, text unchanged since | `plan` |
+| an open pull request closes the issue | the rows below, only while the issue's current text stands admitted as above; the pull request counts only when an admin or maintainer opened it from this repository |
 | pull request carries `ai:processing` | nothing: an agent holds it |
 | draft pull request, spec not reviewed at its head | `plan-review` |
 | plan review `revise`, under 2 revisions | `plan` again with the findings |
@@ -47,7 +48,8 @@ decides each issue in `operator/lib/plan.mjs`:
 An approval label counts only when an admin or maintainer applied it last, after the judgement it
 approves (and for a plan, after its last commit), and the issue's title and body did not change at
 or after it; otherwise discovery removes it and says why. Changed text is screened and assessed
-again. Order: maintainers' issues first, then directive `priority`, then the oldest issue. The
+again, also once a pull request exists, and no agent works on the issue until it is admitted again.
+Order: maintainers' issues first, then directive `priority`, then the oldest issue. The
 subject of an issue is `issue-<number>`. Under `operator run --dry-run` discovery lists its label
 and comment writes and makes none.
 

@@ -22,7 +22,7 @@ export function gh(args, { write = false, exec = execFileSync, wait = sleep } = 
 }
 
 const ISSUE_FIELDS = 'number url title body createdAt lastEditedAt author{login} labels(first:100){nodes{name}} '
-  + 'closedByPullRequestsReferences(first:25,includeClosedPrs:false){nodes{number url state isDraft headRefName headRefOid labels(first:100){nodes{name}} '
+  + 'closedByPullRequestsReferences(first:25,includeClosedPrs:false){nodes{number url state isDraft isCrossRepository author{login} headRefName headRefOid labels(first:100){nodes{name}} '
   + 'commits(last:1){nodes{commit{committedDate}}} timelineItems(last:100,itemTypes:[LABELED_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name} actor{login}}}}}} '
   + 'timelineItems(last:100,itemTypes:[LABELED_EVENT,RENAMED_TITLE_EVENT]){nodes{__typename ... on LabeledEvent{createdAt label{name} actor{login}} ... on RenamedTitleEvent{createdAt}}} '
   + 'comments(last:100){nodes{author{login} body createdAt}}';

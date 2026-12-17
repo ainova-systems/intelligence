@@ -111,8 +111,80 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
       return { write, want, flush };
     };
 
-    const pr = (issue.closedByPullRequestsReferences?.nodes ?? []).find((item) => item.state === 'OPEN');
-    if (pr) {
+    // The issue's current text must stand judged and admitted before any agent works from it, with
+    // or without a pull request: an edit after the pull request opened is screened and assessed again.
+    const admitted = (() => {
+      const labels = names(issue.labels);
+      const { write, want, flush } = labelWrites(issue.number, 'issue', labels);
+      const withdraw = (reason) => {
+        want(LABELS.accepted, false);
+        write.comment = `${MARKER}\n\`${LABELS.accepted}\` was removed: ${reason}. An admin or maintainer can apply it again.`;
+      };
+
+      // Every issue is screened: a maintainer's issue can carry pasted text or come from a stolen account.
+      {
+        const screened = screen?.hash === hash ? screen : null;
+        if (!screened) {
+          for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected, LABELS.needsAcceptance]) want(label, false);
+          if (labels.has(LABELS.accepted)) withdraw('the text changed since it was screened');
+          flush();
+          ask('screen', `screen-${hash}`); say(screen ? 'screen again: the text changed' : `screen: ${trusted ? 'opened by a maintainer' : 'opened outside the maintainer team'}`);
+          return null;
+        }
+        const findings = screened.findings.join(', ') || 'no finding named';
+        const verdictLabel = { pass: LABELS.screened, flag: LABELS.flagged, reject: LABELS.rejected }[screened.verdict] ?? LABELS.rejected;
+        for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected]) want(label, label === verdictLabel);
+        if (verdictLabel === LABELS.rejected && !trusted) {
+          // A rejected text is never handed to an agent; a maintainer restates it in an issue of their own.
+          if (labels.has(LABELS.accepted)) withdraw(`the screen rejected this issue (${findings}), so it is not handed to an agent`);
+          flush();
+          say(`screen ${screened.verdict}: ${findings}`);
+          return null;
+        }
+        if (verdictLabel !== LABELS.screened) {
+          // A flag, or any finding on a maintainer's issue, is a warning: a maintainer's acceptance after
+          // the screen lets the assessment read it.
+          const read = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, screened.at, roleOf) : null;
+          if (!read?.ok) {
+            if (read) withdraw(read.reason);
+            flush();
+            say(`screen flag: ${findings}; waits for ${LABELS.accepted}`);
+            return null;
+          }
+        }
+      }
+
+      if (!assessed) {
+        want(LABELS.needsAcceptance, false);
+        if (labels.has(LABELS.accepted) && assessment) withdraw('the text changed since it was assessed');
+        flush();
+        ask('assess', `assess-${hash}`); say(assessment ? 'assess again: the text changed' : 'architecture assessment');
+        return null;
+      }
+      if (trusted && fit) {
+        want(LABELS.needsAcceptance, false); flush();
+        return `opened by ${author}, assessed fit`;
+      }
+      want(LABELS.needsAcceptance, !fit);
+      const since = latest(assessed.at, screen.at);
+      const accepted = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, since, roleOf) : null;
+      if (accepted?.ok) {
+        want(LABELS.needsAcceptance, false); flush();
+        return `accepted by ${accepted.actor} (assessment ${assessed.verdict})`;
+      }
+      if (accepted) withdraw(accepted.reason);
+      flush();
+      say(`waits for ${LABELS.accepted} (assessment ${assessed.verdict}${trusted ? '' : ', screened'})`);
+      return null;
+    })();
+    if (!admitted) continue;
+
+    // Only a pull request from this repository by an admin or maintainer carries the issue's work:
+    // anyone can open one that says it closes the issue.
+    const pr = (issue.closedByPullRequestsReferences?.nodes ?? []).find((item) => item.state === 'OPEN'
+      && !item.isCrossRepository && TRUSTED_ROLES.has(roleOf(item.author?.login)));
+    if (!pr) { ask('plan', `plan-${hash}`); say(`plan: ${admitted}`); continue; }
+    {
       const labels = names(pr.labels);
       const head = pr.headRefOid;
       const ref = { number: pr.number, url: pr.url, branch: pr.headRefName, head };
@@ -158,72 +230,7 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
         ask('fix', `fix-${head}`, { pr: ref, findings }); say(`fix review findings on #${pr.number}`); continue;
       }
       say(`#${pr.number} needs the owner: review findings remain after ${MAX_FIX_ROUNDS} fix rounds`);
-      continue;
     }
-
-    const labels = names(issue.labels);
-    const { write, want, flush } = labelWrites(issue.number, 'issue', labels);
-    const withdraw = (reason) => {
-      want(LABELS.accepted, false);
-      write.comment = `${MARKER}\n\`${LABELS.accepted}\` was removed: ${reason}. An admin or maintainer can apply it again.`;
-    };
-
-    // Every issue is screened: a maintainer's issue can carry pasted text or come from a stolen account.
-    {
-      const screened = screen?.hash === hash ? screen : null;
-      if (!screened) {
-        for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected, LABELS.needsAcceptance]) want(label, false);
-        if (labels.has(LABELS.accepted)) withdraw('the text changed since it was screened');
-        flush();
-        ask('screen', `screen-${hash}`); say(screen ? 'screen again: the text changed' : `screen: ${trusted ? 'opened by a maintainer' : 'opened outside the maintainer team'}`);
-        continue;
-      }
-      const findings = screened.findings.join(', ') || 'no finding named';
-      const verdictLabel = { pass: LABELS.screened, flag: LABELS.flagged, reject: LABELS.rejected }[screened.verdict] ?? LABELS.rejected;
-      for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected]) want(label, label === verdictLabel);
-      if (verdictLabel === LABELS.rejected && !trusted) {
-        // A rejected text is never handed to an agent; a maintainer restates it in an issue of their own.
-        if (labels.has(LABELS.accepted)) withdraw(`the screen rejected this issue (${findings}), so it is not handed to an agent`);
-        flush();
-        say(`screen ${screened.verdict}: ${findings}`);
-        continue;
-      }
-      if (verdictLabel !== LABELS.screened) {
-        // A flag, or any finding on a maintainer's issue, is a warning: a maintainer's acceptance after
-        // the screen lets the assessment read it.
-        const read = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, screened.at, roleOf) : null;
-        if (!read?.ok) {
-          if (read) withdraw(read.reason);
-          flush();
-          say(`screen flag: ${findings}; waits for ${LABELS.accepted}`);
-          continue;
-        }
-      }
-    }
-
-    if (!assessed) {
-      want(LABELS.needsAcceptance, false);
-      if (labels.has(LABELS.accepted) && assessment) withdraw('the text changed since it was assessed');
-      flush();
-      ask('assess', `assess-${hash}`); say(assessment ? 'assess again: the text changed' : 'architecture assessment');
-      continue;
-    }
-    if (trusted && fit) {
-      want(LABELS.needsAcceptance, false); flush();
-      ask('plan', `plan-${hash}`); say(`plan: opened by ${author}, assessed fit`);
-      continue;
-    }
-    want(LABELS.needsAcceptance, !fit);
-    const since = latest(assessed.at, screen.at);
-    const accepted = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, since, roleOf) : null;
-    if (accepted?.ok) {
-      want(LABELS.needsAcceptance, false); flush();
-      ask('plan', `plan-${hash}`); say(`plan: accepted by ${accepted.actor} (assessment ${assessed.verdict})`);
-      continue;
-    }
-    if (accepted) withdraw(accepted.reason);
-    flush();
-    say(`waits for ${LABELS.accepted} (assessment ${assessed.verdict}${trusted ? '' : ', screened'})`);
   }
   // Maintainers' issues first, then the root's priority, then the oldest issue.
   requests.sort((a, b) => b.class - a.class || b.priority - a.priority || a.input.issue.number - b.input.issue.number);
