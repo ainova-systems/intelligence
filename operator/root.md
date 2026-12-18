@@ -118,9 +118,11 @@ Recorded 2026-12-17 with the owner:
   label on the pull request.
 - Slots are runtime-managed worktrees `../intelligence-w1` and `../intelligence-w2`, an exception
   to the no-worktree rule in `intelligence/rules/product.md`. A further slot only when the owner asks
-  for more parallel work: `operator slot add slot --subject issue-<n>`. A slot's watched runs open
-  in the herdr workspace of its own name, `intelligence-w<n>`, so a tab's workspace shows the
-  checkout it works in; a slot whose workspace does not exist runs headless.
+  for more parallel work: `operator slot add slot --subject issue-<n>`. Watched runs and the root
+  sessions open in Herdr Core terminals (`terminal: hc`, 2026-12-18), shown as tabs in Herdr App:
+  the root's in space `intelligence`, a slot's in the space of its own name, `intelligence-w<n>`,
+  so a tab's space shows the checkout it works in. A terminal is kept across a restart, and the
+  runtime resumes its session in place.
 - A run ends at a merge-ready pull request; merging and releasing stay the owner's.
 - Next, for every Operator repository: run agents in Docker `sbx` sandboxes.
 - Labels follow the `operator-packs` and `git-workflow` families (2026-12-18): the approval first

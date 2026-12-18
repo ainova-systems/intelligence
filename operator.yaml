@@ -8,6 +8,9 @@ state: { provider: file }
 # OPENROUTER_API_KEY for the screen, in a file only this user reads; never in the repository.
 envFile: ~/.config/operator/intelligence.credentials
 envKeys: [OPENROUTER_API_KEY]
+# Watched runs and the root sessions open in Herdr Core terminals, shown as tabs in Herdr App; each
+# workspace name below is the App space its terminals go to.
+terminal: hc
 herdr:
   workspace: intelligence
 root:
