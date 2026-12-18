@@ -240,6 +240,8 @@ test('review findings go to a fix round, and past the budget to the owner', () =
   const owner = plan({ issues: [done], roleOf, records: { ...fitOwned(done), prReviews: three } });
   assert.deepEqual(owner.next, []);
   assert.match(owner.notes[0], /needs the owner/);
+  assert.ok(owner.writes.some((w) => w.issue === 9 && w.add.includes(LABELS.question)), 'spent rounds wait for the owner');
+  assert.ok(!fix.writes.some((w) => w.add.includes(LABELS.question)), 'a fix round is not a question');
 });
 
 test('a pull request ended at ai:manual or without an outcome is not reviewed', () => {

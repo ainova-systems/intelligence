@@ -219,6 +219,9 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
       const passed = review ? Object.fromEntries(Object.keys(REVIEW_LABELS).map((aspect) => [aspect, review[aspect]?.verdict === 'pass'])) : {};
       for (const [aspect, label] of Object.entries(REVIEW_LABELS)) want(label, Boolean(passed[aspect]));
       const all = review && Object.values(passed).every(Boolean);
+      // Findings left after the last fix round wait for the person like any other question.
+      const spent = Boolean(review) && !all && roundsOf(prReviews, pr.number) > MAX_FIX_ROUNDS;
+      want(LABELS.question, spent);
       flush();
       if (!review) { ask('review', `review-${head}`, { pr: ref }); say(`review #${pr.number}`); continue; }
       if (all) { say(`#${pr.number} is ready to merge`); continue; }

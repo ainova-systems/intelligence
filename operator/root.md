@@ -49,7 +49,7 @@ decides each issue in `operator/lib/plan.mjs`:
 | ready pull request at `ai:completed`, not reviewed at its head | `review` |
 | review asked for changes, under 2 fix rounds | `fix` |
 | every aspect passed | nothing: merge-ready, the owner merges |
-| `ai:manual`, `ai:failed`, or rounds spent | nothing: the owner decides |
+| `ai:manual`, `ai:failed`, or rounds spent | nothing: the owner decides (`owner:question` when review rounds are spent) |
 
 An approval label counts only when an admin or maintainer applied it last, after the judgement it
 approves (and for a plan, after its last commit), and the issue's title and body did not change at
