@@ -26,7 +26,10 @@ check compares). Neither changes in behavior.
 
 1. WHEN `sync --check` compares a snapshotted directory with the rendered one
    THE SYSTEM SHALL start a number of comparison processes that does not grow
-   with the number of regular files, links or directories beneath it.
+   with the number of regular files, links or directories beneath it, apart
+   from one further batch of readers for each fixed-size chunk of path names
+   the operating system's command-line limit forces; it never starts a
+   process per entry.
 2. WHEN a snapshotted path and its rendered counterpart differ in the set of
    entry names, in the kind of any entry (regular file, directory, link,
    anything else), in any link's literal target, in any regular file's bytes or
@@ -34,10 +37,16 @@ check compares). Neither changes in behavior.
    (exit `2`, "rendering would change generated files"), exactly as it does
    today.
 3. WHEN they agree on all of those THE SYSTEM SHALL report `same` (exit `0`),
-   exactly as it does today.
+   exactly as it does today, except that an entry that is neither a regular
+   file, a directory nor a link (a FIFO, a socket, a device) keeps reporting
+   `differs` even when both sides hold one, as it does today.
 4. WHEN the comparison meets a link THE SYSTEM SHALL compare the link's own
    target text, never what it points at, and keep translating a target inside
    the private copy into the original project's coordinates as it does today.
+   Every byte of the target is significant, a trailing newline included, and
+   the private copy keeps every link target exactly as the project holds it, so
+   an unchanged target ending in a newline reports `same` and a target that
+   differs only by a trailing newline reports `differs`.
 5. WHEN an accepted output-root directory link is snapshotted THE SYSTEM SHALL
    keep comparing its physical directory contents as it does today.
 6. IF any comparison step cannot answer (a listing, reading a link, reading
@@ -48,14 +57,22 @@ check compares). Neither changes in behavior.
    userland tools, without new dependencies.
 8. WHEN the test suite runs THE SYSTEM SHALL prove criterion 1 with a
    regression that counts the comparison processes a check starts for a small
-   and a larger generated fixture and asserts the count did not grow, never
-   with a timing measurement.
+   and a larger generated fixture within one chunk and asserts the count did
+   not grow, and for a fixture spanning several chunks asserts the count stays
+   within the per-chunk bound and below the number of entries, never with a
+   timing measurement.
 
 ## Out of scope
 
 - The cache-record path of `sync --check` (no render, no comparison).
 - The snapshot and restore of a normal `sync`.
-- Any change to the check's verdict, statuses or messages.
+- Any change to the check's verdict, statuses or messages, except criterion 4's
+  trailing newline: a link target that differs from the render only by trailing
+  newlines reports `same` today and `differs` after this change.
+
+## History
+
+- Re-scoped after plan review: bounded chunks in criteria 1 and 8, the special-entry exception in criterion 3, exact trailing newlines through the private copy in criterion 4.
 
 ## Source as captured
 
