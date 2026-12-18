@@ -122,6 +122,16 @@ run_suites() {
         skipped+=("tests: unit-monitor-session — node is not on PATH")
         echo "skipped: node is not on PATH"
     fi
+    # The repository's own Operator workflow (operator/root.md): its discovery
+    # and screen scripts, run the same way.
+    banner "test: operator workflow"
+    if command -v node >/dev/null 2>&1; then
+        # Files, not the folder: Node before 22 reads a folder argument as a module.
+        node --test operator/test/*.test.mjs || rc=1
+    else
+        skipped+=("tests: operator workflow — node is not on PATH")
+        echo "skipped: node is not on PATH"
+    fi
     return "$rc"
 }
 
@@ -262,11 +272,11 @@ main() {
             if grep -Eq '^(cli|engine)/.*\.sh$|^npm/[^/]+\.sh$|^cli/intelligence$|^engine/adapters/claude-plugin/|^cli/tests/plugin-hooks\.mjs$' <<< "$paths"; then
                 want_lint=1
             fi
-            if grep -Eq '^(cli|engine|packages/sync|examples|npm)/' <<< "$paths"; then
+            if grep -Eq '^(cli|engine|packages/sync|examples|npm|operator)/|^operator\.yaml$' <<< "$paths"; then
                 want_tests=1
             fi
             [ "$want_lint" -eq 1 ] || skipped+=("lint — no shell source changed")
-            [ "$want_tests" -eq 1 ] || skipped+=("tests — no cli/, engine/, packages/sync/, examples/ or npm/ change")
+            [ "$want_tests" -eq 1 ] || skipped+=("tests — no cli/, engine/, packages/sync/, examples/, npm/ or operator/ change")
             case "$want_lint$want_tests" in
                 11) scope=all ;;
                 10) scope=lint ;;

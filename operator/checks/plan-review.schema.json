@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "findings", "summary"],
+  "properties": {
+    "verdict": { "type": "string", "enum": ["approve", "revise", "owner"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "text"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "text": { "type": "string", "maxLength": 800 }
+        }
+      }
+    },
+    "summary": { "type": "string", "maxLength": 1000 }
+  }
+}

@@ -67,12 +67,16 @@ auto-detect what is absent.
 
 ## Documentation
 
-- specs_dir: none
+- specs_dir: docs/specs
+- spec_grouping: yearly
+- spec_folder: date-id
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions
 - adr_naming: numbered
 - execution_mode: supervised
+- approval: implicit
+- execute_through: pr
 
 ## Tracker
 

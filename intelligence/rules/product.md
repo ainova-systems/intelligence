@@ -50,8 +50,11 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 ## Working copy
 
-Work in this repository's own checkout, on a short-lived branch as `git-workflow`
-describes. Never create or work in a `git worktree` of it: the owner's instruction.
+Work in the checkout you were started in, on a short-lived branch as `git-workflow`
+describes. Never create a `git worktree` of this repository: the owner's instruction.
+The one exception is the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+runtime creates, locks and resets for its runs (`operator/root.md`). A run started in a
+slot works there and creates no other.
 
 ## Release status
 
