@@ -277,8 +277,15 @@ compare_sync_entries() {
     local snap="$1" live="$2" rc=0 target before
     if [ -L "$snap" ]; then
         [ -L "$live" ] || return 1
-        before="$(readlink "$snap")" || return 2
-        target="$(readlink "$live")" || return 2
+        # Every byte of a target counts, trailing newlines included.
+        readlink -- "$snap" > "$SYNC_TX_DIR/exact" || return 2
+        printf '\0' >> "$SYNC_TX_DIR/exact" || return 2
+        read_exact_output_var "$SYNC_TX_DIR/exact" || return 2
+        before="$IS_EXACT_OUTPUT"
+        readlink -- "$live" > "$SYNC_TX_DIR/exact" || return 2
+        printf '\0' >> "$SYNC_TX_DIR/exact" || return 2
+        read_exact_output_var "$SYNC_TX_DIR/exact" || return 2
+        target="$IS_EXACT_OUTPUT"
         # Source links inside the private copy refer to its root. Compare the
         # generated target in the original project's coordinate system.
         if [ -n "${IS_SYNC_CHECK_ROOT:-}" ] && [ -n "${IS_SYNC_CHECK:-}" ]; then
@@ -315,7 +322,9 @@ compare_sync_snapshot() {
             # the private project. Only its root is followed; descendants
             # still use the entry-kind and literal-target comparison.
             snap="$SYNC_TX_DIR/targets/$index"
-            live="$(cd "$live" && pwd -P)" || return 2
+            (cd "$live" && pwd -P && printf '\0') > "$SYNC_TX_DIR/exact" || return 2
+            read_exact_output_var "$SYNC_TX_DIR/exact" || return 2
+            live="$IS_EXACT_OUTPUT"
         fi
         [ ! -L "$snap" ] && [ -d "$snap" ] || continue
         # NUL-delimited paths also preserve whitespace and newlines. find's

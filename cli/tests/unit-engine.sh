@@ -1475,5 +1475,36 @@ source_name_map_names_var "$nm_map" "${nm_paths[@]}"
 chk test "$SECONDS" -le 10
 chk eq "${IS_MAPPED_NAMES[0]}:${IS_MAPPED_NAMES[599]}" "skill-0:skill-599"
 
+echo "== normalize_path_var: the read-based split for every path without a newline =="
+# The split normalize_path_var replaced: `read` stops at the first newline.
+oracle_normalize_path() {
+    local path="$1" p out=""
+    local -a parts
+    IFS='/' read -r -a parts <<< "$path"
+    for p in "${parts[@]+"${parts[@]}"}"; do
+        case "$p" in
+            ""|".") ;;
+            "..")   out="${out%/*}" ;;
+            *)      out="$out/$p" ;;
+        esac
+    done
+    printf '%s' "${out:-/}"
+}
+for np in "" / /repo /repo/ /repo/a/b //repo//a///b// /repo/./a/. /repo/a/../b \
+    /repo/a/b/.. /repo/.. /.. /../../x a a/b ./a ../a a/../../b . .. \
+    "/repo/a b/c" '/repo/a\b' '/repo/*/c' /repo/...; do
+    normalize_path_var "$np"
+    eq "$IS_NORM_PATH" "$(oracle_normalize_path "$np")" || { echo "FAIL: normalize_path_var [$np]: got [$IS_NORM_PATH] want [$(oracle_normalize_path "$np")]"; fail=1; }
+done
+echo "== normalize_path_var: a newline inside a component is part of the path =="
+normalize_path_var $'/repo/a\nb/c'
+chk eq "$IS_NORM_PATH" $'/repo/a\nb/c'
+normalize_path_var $'/repo/dir\n/file\n'
+chk eq "$IS_NORM_PATH" $'/repo/dir\n/file\n'
+normalize_path_var $'/repo/x/../rule.md\n\n'
+chk eq "$IS_NORM_PATH" $'/repo/rule.md\n\n'
+normalize_path_var $'rel\n/./sub'
+chk eq "$IS_NORM_PATH" $'/rel\n/sub'
+
 [ "$fail" -eq 0 ] && echo "ENGINE-UNIT: ALL OK"
 exit "$fail"

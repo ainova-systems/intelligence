@@ -295,6 +295,119 @@ EOF
     check test ! -e "$LINK_PROJECT/missing"
 fi
 
+# newline_names_ok — the host can name a file and spell a link target with a
+# trailing newline, and readlink returns that target byte for byte.
+newline_names_ok() {
+    rm -rf "$TMP/nl-probe"
+    mkdir "$TMP/nl-probe" || return 1
+    : > "$TMP/nl-probe/file"$'\n' 2>/dev/null || return 1
+    MSYS=winsymlinks:nativestrict ln -s "file"$'\n' "$TMP/nl-probe/link" 2>/dev/null || return 1
+    [ -L "$TMP/nl-probe/link" ] && [ -e "$TMP/nl-probe/link" ] || return 1
+    readlink -- "$TMP/nl-probe/link" > "$TMP/nl-probe/target" || return 1
+    printf 'file\n\n' | cmp -s - "$TMP/nl-probe/target"
+}
+file_lacks() { ! grep -qF -- "$1" "$2"; }
+# link_target_is <link> <target> — the link's target, compared byte for byte.
+link_target_is() {
+    readlink -- "$1" > "$TMP/link-target-is" || return 1
+    printf '%s\n' "$2" | cmp -s - "$TMP/link-target-is"
+}
+
+echo '== A generated link target that differs only by trailing newlines differs =='
+if newline_names_ok; then
+    NL_PROJECT="$TMP/newline-project"
+    mkdir -p "$NL_PROJECT/intelligence/adapters" "$NL_PROJECT/intelligence/rules"
+    cp "$PROJECT/intelligence/rules/base.md" "$NL_PROJECT/intelligence/rules/base.md"
+    cat > "$NL_PROJECT/intelligence.yaml" <<YAML
+schema_version: "$VERSION"
+sources:
+  rules:
+    - intelligence/rules
+targets:
+  probe: { enabled: true, output: ".probe" }
+YAML
+    # The rendered target ends in a newline unless the project's mode is plain.
+    cat > "$NL_PROJECT/intelligence/adapters/probe.sh" <<'ADAPTER'
+adapter_contract_probe() { adapter_contract_version 1; adapter_contract_owned "$1"; }
+sync_to_probe() {
+    local target="value"$'\n'
+    [ "$(cat "$1/mode")" != plain ] || target=value
+    mkdir -p "$3"
+    rm -f "$3/link"
+    ln -s "$target" "$3/link"
+}
+ADAPTER
+    printf newline > "$NL_PROJECT/mode"
+    run_in "$NL_PROJECT"
+    check test "$RC" -eq 0
+    check link_target_is "$NL_PROJECT/.probe/link" "value"$'\n'
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 0
+    # The live target lacks the rendered trailing newline.
+    rm "$NL_PROJECT/.probe/link"
+    ln -s value "$NL_PROJECT/.probe/link"
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 2
+    check has 'rendering would change generated files'
+    check link_target_is "$NL_PROJECT/.probe/link" value
+    # The live target carries a trailing newline the render does not.
+    rm "$NL_PROJECT/.probe/link"
+    ln -s "value"$'\n' "$NL_PROJECT/.probe/link"
+    printf plain > "$NL_PROJECT/mode"
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 2
+    check has 'rendering would change generated files'
+    check link_target_is "$NL_PROJECT/.probe/link" "value"$'\n'
+
+    echo '== An owned directory-link output whose target name ends in a newline compares that directory =='
+    rm -rf "$NL_PROJECT/.probe"
+    mkdir "$NL_PROJECT/actual"$'\n' "$NL_PROJECT/actual"
+    printf sibling > "$NL_PROJECT/actual/value"
+    ln -s "actual"$'\n' "$NL_PROJECT/.probe"
+    printf old > "$NL_PROJECT/mode"
+    cat > "$NL_PROJECT/intelligence/adapters/probe.sh" <<'ADAPTER'
+adapter_contract_probe() { adapter_contract_version 1; adapter_contract_owned "$1"; }
+sync_to_probe() { mkdir -p "$3"; cat "$1/mode" > "$3/value"; }
+ADAPTER
+    run_in "$NL_PROJECT"
+    check test "$RC" -eq 0
+    check grep -qx old "$NL_PROJECT/actual"$'\n'"/value"
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 0
+    printf new > "$NL_PROJECT/mode"
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 2
+    check grep -qx old "$NL_PROJECT/actual"$'\n'"/value"
+    check grep -qx sibling "$NL_PROJECT/actual/value"
+
+    echo '== The private copy keeps an absolute link target that ends in a newline =='
+    rm -rf "$NL_PROJECT/.probe"
+    printf 'exact\n' > "$NL_PROJECT/thing"$'\n'
+    printf 'trimmed\n' > "$NL_PROJECT/thing"
+    # Built from the adapter's project root, so the copy relocates it.
+    cat > "$NL_PROJECT/intelligence/adapters/probe.sh" <<'ADAPTER'
+adapter_contract_probe() { adapter_contract_version 1; adapter_contract_owned "$1"; }
+sync_to_probe() {
+    mkdir -p "$3"
+    rm -f "$3/link"
+    ln -s "$1/thing"$'\n' "$3/link"
+}
+ADAPTER
+    run_in "$NL_PROJECT"
+    check test "$RC" -eq 0
+    check link_target_is "$NL_PROJECT/.probe/link" "$NL_PROJECT/thing"$'\n'
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 0
+    rm "$NL_PROJECT/.probe/link"
+    ln -s "$NL_PROJECT/thing" "$NL_PROJECT/.probe/link"
+    run_in "$NL_PROJECT" --check --force
+    check test "$RC" -eq 2
+    check has 'rendering would change generated files'
+    check link_target_is "$NL_PROJECT/.probe/link" "$NL_PROJECT/thing"
+else
+    echo 'SKIP trailing-newline link cases: host cannot name a file or link target with a newline'
+fi
+
 echo '== Cached and rendered checks keep indented warning continuations =='
 touch "$TMP/operations.warnings"
 run --force
@@ -423,6 +536,24 @@ else
     rm -f "$PROJECT/intelligence/rules/shared.md"
     echo '  (native symlinks unavailable ? source-link case skipped)'
 fi
+echo '== A source link whose target ends in a newline keeps it in the private copy =='
+if newline_names_ok; then
+    mkdir -p "$PROJECT/docs"
+    printf '%s\n' '---' 'description: Linked rule' '---' 'Linked wording' > "$PROJECT/docs/linked.md"$'\n'
+    printf '%s\n' '---' 'description: Sibling rule' '---' 'Sibling wording' > "$PROJECT/docs/linked.md"
+    ln -s "../../docs/linked.md"$'\n' "$PROJECT/intelligence/rules/linked.md"
+    run
+    check test "$RC" -eq 0
+    check grep -q 'Linked wording' "$PROJECT/AGENTS.md"
+    check file_lacks 'Sibling wording' "$PROJECT/AGENTS.md"
+    run --check --force
+    check test "$RC" -eq 0
+    rm "$PROJECT/intelligence/rules/linked.md"
+    rm -rf "$PROJECT/docs"
+else
+    echo 'SKIP trailing-newline source link: host cannot name a file or link target with a newline'
+fi
+
 rm -rf "$PROJECT/docs"
 run
 check test "$RC" -eq 0

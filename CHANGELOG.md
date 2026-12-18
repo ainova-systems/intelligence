@@ -4,6 +4,12 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.5]
+
+### Fixed
+
+- `sync --check` reports a generated link whose target differs only by trailing newlines, and keeps such link targets exact while it renders.
+
 ## [0.30.4]
 
 ### Fixed
