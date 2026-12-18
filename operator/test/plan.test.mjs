@@ -45,12 +45,12 @@ test('a maintainer issue with concerns waits for acceptance, then plans without 
   const screens = new Map([['issue-3', screened(raw)]]);
   const waiting = plan({ issues: [raw], roleOf, records: recs({ screens, assessments: new Map([['issue-3', assessed(raw, 'concerns')]]) }) });
   assert.deepEqual(waiting.next, []);
-  assert.deepEqual(waiting.writes, [{ issue: 3, kind: 'issue', add: [LABELS.needsAcceptance], remove: [] }]);
-  const ok = issue(3, { author: 'owner', labels: [LABELS.screened, LABELS.needsAcceptance, LABELS.accepted], timeline: [accepted('keeper', T1)] });
+  assert.deepEqual(waiting.writes, [{ issue: 3, kind: 'issue', add: [LABELS.question], remove: [] }]);
+  const ok = issue(3, { author: 'owner', labels: [LABELS.screened, LABELS.question, LABELS.accepted], timeline: [accepted('keeper', T1)] });
   const go = plan({ issues: [ok], roleOf, records: recs({ screens, assessments: new Map([['issue-3', assessed(ok, 'concerns')]]) }) });
   assert.deepEqual(ops(go), [['plan', 'issue-3']]);
   assert.equal(go.next[0].input.autoPlan, false);
-  assert.deepEqual(go.writes[0].remove, [LABELS.needsAcceptance]);
+  assert.deepEqual(go.writes[0].remove, [LABELS.question]);
 });
 
 test('a community issue is screened, then assessed, then waits for acceptance even when it fits', () => {
@@ -62,7 +62,7 @@ test('a community issue is screened, then assessed, then waits for acceptance ev
   const both = recs({ screens: new Map([['issue-4', screened(raw)]]), assessments: new Map([['issue-4', assessed(raw)]]) });
   const waiting = plan({ issues: [issue(4, { labels: [LABELS.screened] })], roleOf, records: both });
   assert.deepEqual(waiting.next, []);
-  assert.match(waiting.notes[0], /waits for operator:accepted/);
+  assert.match(waiting.notes[0], /waits for owner:accepted/);
   const go = plan({ issues: [issue(4, { labels: [LABELS.screened, LABELS.accepted], timeline: [accepted('owner', T1)] })], roleOf, records: both });
   assert.deepEqual(ops(go), [['plan', 'issue-4']]);
   assert.equal(go.next[0].input.autoPlan, false);
@@ -103,8 +103,8 @@ test('a flagged community issue waits for a maintainer, then is assessed and nee
   const raw = issue(6, { labels: [LABELS.flagged] });
   const flag = screened(raw, 'flag', ['supplyChainAttack']);
   const waiting = plan({ issues: [raw], roleOf, records: recs({ screens: new Map([['issue-6', flag]]) }) });
-  assert.deepEqual([waiting.next, waiting.writes], [[], []]);
-  assert.match(waiting.notes[0], /supplyChainAttack; waits for operator:accepted/);
+  assert.deepEqual([waiting.next, waiting.writes], [[], [{ issue: 6, kind: 'issue', add: [LABELS.question], remove: [] }]], 'a warning waits on the owner');
+  assert.match(waiting.notes[0], /supplyChainAttack; waits for owner:accepted/);
   const byStranger = issue(6, { labels: [LABELS.flagged, LABELS.accepted], timeline: [accepted('writer', T1)] });
   const refused = plan({ issues: [byStranger], roleOf, records: recs({ screens: new Map([['issue-6', flag]]) }) });
   assert.deepEqual([refused.next, refused.writes[0].remove], [[], [LABELS.accepted]]);
@@ -122,8 +122,8 @@ test('a maintainer issue the screen rejects waits for a maintainer instead of cl
   const raw = issue(7, { author: 'keeper', labels: [LABELS.rejected] });
   const reject = screened(raw, 'reject', ['promptInjection']);
   const waiting = plan({ issues: [raw], roleOf, records: recs({ screens: new Map([['issue-7', reject]]) }) });
-  assert.deepEqual([waiting.next, waiting.writes], [[], []]);
-  assert.match(waiting.notes[0], /promptInjection; waits for operator:accepted/);
+  assert.deepEqual([waiting.next, waiting.writes], [[], [{ issue: 7, kind: 'issue', add: [LABELS.question], remove: [] }]]);
+  assert.match(waiting.notes[0], /promptInjection; waits for owner:accepted/);
   const read = issue(7, { author: 'keeper', labels: [LABELS.rejected, LABELS.accepted], timeline: [accepted('owner', T1)] });
   assert.deepEqual(ops(plan({ issues: [read], roleOf, records: recs({ screens: new Map([['issue-7', reject]]) }) })), [['assess', 'issue-7']]);
 });
@@ -136,7 +136,7 @@ test('an approval counts only from an admin or maintainer, after the judgement, 
   assert.match(approval(issue(1, { timeline: [accepted('owner', at)], lastEditedAt: at }), LABELS.accepted, T0, roleOf).reason, /edited after/);
   assert.match(approval(issue(1, { timeline: [accepted('owner', at), { __typename: 'RenamedTitleEvent', createdAt: T2 }] }), LABELS.accepted, T0, roleOf).reason, /edited after/);
   assert.equal(approval(issue(1, { timeline: [accepted('owner', at), accepted('triager', T2)] }), LABELS.accepted, T0, roleOf).ok, false);
-  assert.match(approval(issue(1), LABELS.accepted, T0, roleOf).reason, /no operator:accepted event/);
+  assert.match(approval(issue(1), LABELS.accepted, T0, roleOf).reason, /no owner:accepted event/);
 });
 
 test('work input carries only maintainers\' comments and never the workflow\'s own', () => {
@@ -174,7 +174,7 @@ test('plan revisions stop after the round budget and wait for the owner', () => 
   const planReviews = new Map([[prKey(9, 'h1'), { verdict: 'revise' }], [prKey(9, 'h2'), { verdict: 'revise' }], [prKey(9, 'h3'), { verdict: 'revise', at: T1 }]]);
   const result = plan({ issues: [raw], roleOf, records: { ...fitOwned(raw), planReviews } });
   assert.deepEqual(result.next, []);
-  assert.deepEqual(result.writes[0].add, [LABELS.planReview]);
+  assert.deepEqual(result.writes[0].add, [LABELS.question]);
 });
 
 test('a spec of an accepted issue needs the owner\'s plan approval after its last commit and review', () => {
@@ -184,15 +184,15 @@ test('a spec of an accepted issue needs the owner\'s plan approval after its las
   const waiting = community(pr(9));
   const w = plan({ issues: [waiting], roleOf, records: records(waiting) });
   assert.deepEqual(w.next, []);
-  assert.deepEqual(w.writes[0].add, [LABELS.planReview]);
-  const early = community(pr(9, { labels: [LABELS.planReview, LABELS.planApproved], timeline: [labelled(LABELS.planApproved, 'owner', T0)] }));
+  assert.deepEqual(w.writes[0].add, [LABELS.question]);
+  const early = community(pr(9, { labels: [LABELS.question, LABELS.accepted], timeline: [labelled(LABELS.accepted, 'owner', T0)] }));
   const e = plan({ issues: [early], roleOf, records: records(early) });
   assert.deepEqual(e.next, []);
-  assert.deepEqual(e.writes[0].remove, [LABELS.planApproved]);
-  const ok = community(pr(9, { labels: [LABELS.planReview, LABELS.planApproved], timeline: [labelled(LABELS.planApproved, 'keeper', T2)] }));
+  assert.deepEqual(e.writes[0].remove, [LABELS.accepted]);
+  const ok = community(pr(9, { labels: [LABELS.question, LABELS.accepted], timeline: [labelled(LABELS.accepted, 'keeper', T2)] }));
   const o = plan({ issues: [ok], roleOf, records: records(ok) });
   assert.deepEqual(o.next.map((r) => r.operation), ['implement']);
-  assert.deepEqual(o.writes[0].remove, [LABELS.planReview]);
+  assert.deepEqual(o.writes[0].remove, [LABELS.question]);
 });
 
 test('an issue edited after its pull request opened is judged again before any agent works on it', () => {
@@ -218,7 +218,7 @@ test('a pull request from a fork or an outside account does not carry the issue'
   }
 });
 
-test('a finished pull request is reviewed, labelled per aspect, and ready only when all pass', () => {
+test('a finished pull request is reviewed and labelled per aspect, with no label of its own for merge-ready', () => {
   const done = owned([pr(9, { draft: false, labels: [LABELS.completed, REVIEW_LABELS.architecture] })]);
   const first = plan({ issues: [done], roleOf, records: fitOwned(done) });
   assert.deepEqual(first.next.map((r) => r.key), ['review-h1']);
@@ -226,7 +226,7 @@ test('a finished pull request is reviewed, labelled per aspect, and ready only w
   const pass = { verdict: 'pass', findings: [] };
   const all = plan({ issues: [done], roleOf, records: { ...fitOwned(done), prReviews: new Map([[prKey(9, 'h1'), { architecture: pass, ux: pass, compatibility: pass }]]) } });
   assert.deepEqual(all.next, []);
-  assert.deepEqual(all.writes[0].add, [REVIEW_LABELS.ux, REVIEW_LABELS.compatibility, LABELS.ready]);
+  assert.deepEqual(all.writes[0].add, [REVIEW_LABELS.ux, REVIEW_LABELS.compatibility]);
 });
 
 test('review findings go to a fix round, and past the budget to the owner', () => {
@@ -240,6 +240,8 @@ test('review findings go to a fix round, and past the budget to the owner', () =
   const owner = plan({ issues: [done], roleOf, records: { ...fitOwned(done), prReviews: three } });
   assert.deepEqual(owner.next, []);
   assert.match(owner.notes[0], /needs the owner/);
+  assert.ok(owner.writes.some((w) => w.issue === 9 && w.add.includes(LABELS.question)), 'spent rounds wait for the owner');
+  assert.ok(!fix.writes.some((w) => w.add.includes(LABELS.question)), 'a fix round is not a question');
 });
 
 test('a pull request ended at ai:manual or without an outcome is not reviewed', () => {
