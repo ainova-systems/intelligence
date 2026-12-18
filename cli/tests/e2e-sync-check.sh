@@ -743,7 +743,7 @@ check err_has 'no intelligence project found'
 LOCK="$PROJECT/.intelligence/sync.lock"
 mkdir "$LOCK"
 printf '%s %s %s\n' "$$" "${HOSTNAME:-unknown}" "$(date +%s)" > "$LOCK/owner"
-run --check
+INTELLIGENCE_SYNC_LOCK_WRITER_WAIT=1 run --check
 check test "$RC" -eq 1
 check err_has 'another intelligence sync is running in this project'
 rm -rf "$LOCK"

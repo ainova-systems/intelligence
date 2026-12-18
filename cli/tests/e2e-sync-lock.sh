@@ -250,14 +250,44 @@ check has 'another intelligence sync is running in this project'
 check test -f "$LOCK/owner"
 release_lock
 
-echo '== a check refuses a writing holder at once, without waiting =='
+# Wait for the check's notice before we let the writer change or release
+# anything. Process startup alone can take seconds on Git Bash.
+start_waiting_check() {
+    local waited=0
+    (cd "$PROJECT" && bash "$CLI" sync --check > "$TMP/$1.out" 2> "$TMP/$1.err") &
+    checker=$!
+    until grep -q 'waiting for a writer' "$TMP/$1.err" 2>/dev/null || ! kill -0 "$checker" 2>/dev/null || [ "$waited" -ge 100 ]; do
+        waited=$((waited + 1))
+        sleep 0.1
+    done
+    check grep -q 'waiting for a writer' "$TMP/$1.err"
+}
+
+echo '== a check times out on a live writer and preserves its lock =='
 hold_lock -
-run --check
-check test "$RC" -ne 0
-check test "$RC" -ne 2
+cp "$LOCK/owner" "$TMP/writer-owner"
+started=$SECONDS
+INTELLIGENCE_SYNC_LOCK_WRITER_WAIT=2 run --check
+check test "$RC" -eq 1
+check test "$((SECONDS - started))" -lt 6
+check has 'waiting for a writer to release'
 check has 'another intelligence sync is running in this project'
-check test "$(grep -c 'waiting for' <<< "$OUTPUT")" = 0
+check cmp "$TMP/writer-owner" "$LOCK/owner"
+check test ! -e "$LOCK.takeover"
 release_lock
+
+echo '== a check sees a change made while it waits for a writer =='
+hold_lock -
+start_waiting_check stale
+printf 'Changed while waiting\n' >> "$PROJECT/intelligence/rules/base.md"
+release_lock
+RC=0
+wait "$checker" || RC=$?
+check test "$RC" -eq 2
+check grep -q '^IS_STATUS=out-of-date' "$TMP/stale.out"
+check test ! -e "$LOCK"
+run --force
+check test "$RC" -eq 0
 
 echo '== each ownerless moment gets its own grace, however long the wait =='
 # A lock seen without an owner, then held by a check, then without an owner
@@ -315,8 +345,16 @@ check test -e "$TMP/slow-started"
 run --force
 check test "$RC" -ne 0
 check has 'another intelligence sync is running in this project'
+
+echo '== a check waits for the running sync and reports its finished output =='
+start_waiting_check after
 : > "$TMP/slow-release"
 wait "$first"
+RC=0
+wait "$checker" || RC=$?
+check test "$RC" -eq 0
+check grep -q '^IS_STATUS=ok' "$TMP/after.out"
+check test "$(wc -l < "$TMP/after.out")" -eq 1
 check test "$(cat "$TMP/first.rc")" = 0
 check grep -q '=== Slow ===' "$TMP/first.out"
 check test ! -e "$LOCK"

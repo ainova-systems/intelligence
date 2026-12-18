@@ -21,11 +21,12 @@
 ---
 name: <domain>-<verb>-<noun>
 description: "What the skill does and when to use it"
-argument-hint: "Expected arguments"
+argument-hint: "<item> [--preview]"
 ---
 ```
 
-Omit optional fields that do not apply. Add `effort:` only when the procedure
+Follow the argument notation in the authoring conventions. Omit optional
+fields that do not apply. Add `effort:` only when the procedure
 needs a reasoning effort other than the session's, using the scale in the
 authoring conventions' effort mappings. Add `context: fork` with `agent:` only
 for a skill the authoring conventions say to fork, and `background: false` when

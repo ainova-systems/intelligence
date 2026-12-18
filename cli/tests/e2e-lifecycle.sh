@@ -101,6 +101,8 @@ git -C "$FRESH" add CLAUDE.md GEMINI.md .cursorrules AGENTS.md .claude/skills/le
 printf '%s\n' '.claude/' '.cursor/' > "$FRESH/.gitignore"
 (cd "$FRESH" && IS_SUPPRESS_CLI_NOTE=1 bash "$CLI" init > "$OUT/fresh-init.txt")
 chk test -f "$FRESH/intelligence.yaml"
+chk grep -q '^# Intelligence manifest - ' "$FRESH/intelligence.yaml"
+chknot grep -q '^#.*—' "$FRESH/intelligence.yaml"
 chk grep -q '/intelligence-learn-from-repository' "$OUT/fresh-init.txt"
 chk grep -q 'recognizes the initial backup' "$OUT/fresh-init.txt"
 chk grep -q 'Existing AI instructions preserved' "$OUT/fresh-init.txt"
