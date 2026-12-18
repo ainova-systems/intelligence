@@ -2,22 +2,21 @@
 // tested. operator/root.md describes the phases; this file is their one implementation.
 import { createHash } from 'node:crypto';
 
+// operator:* is where an issue stands in this workflow; owner:* is the person's (operator-packs'
+// operator-contract > Owner labels); ai:* is an agent's run and its judgement of one head (git-workflow).
 export const LABELS = {
   screened: 'operator:screened',
   flagged: 'operator:flagged',
   rejected: 'operator:rejected',
-  accepted: 'operator:accepted',
-  needsAcceptance: 'operator:needs-acceptance',
-  planReview: 'operator:plan-review',
-  planApproved: 'operator:plan-approved',
-  ready: 'operator:ready',
+  accepted: 'owner:accepted',
+  question: 'owner:question',
   processing: 'ai:processing',
   completed: 'ai:completed',
   manual: 'ai:manual',
   failed: 'ai:failed',
 };
-/** The review factors the `review` operation writes, one per aspect. */
-export const REVIEW_LABELS = { architecture: 'ai:arch-reviewed', ux: 'ai:ux-reviewed', compatibility: 'ai:compat-reviewed' };
+/** The review factors the `review` operation writes, one per aspect; all fresh at head with `ai:completed` is merge-ready. */
+export const REVIEW_LABELS = { architecture: 'ai:arch-approved', ux: 'ai:ux-approved', compatibility: 'ai:compat-approved' };
 /** Roles whose issues are tasks as written and whose labels and comments count. */
 export const TRUSTED_ROLES = new Set(['admin', 'maintain']);
 /** Every comment the workflow writes carries this, so it is never read back as a requirement. */
@@ -125,7 +124,7 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
       {
         const screened = screen?.hash === hash ? screen : null;
         if (!screened) {
-          for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected, LABELS.needsAcceptance]) want(label, false);
+          for (const label of [LABELS.screened, LABELS.flagged, LABELS.rejected, LABELS.question]) want(label, false);
           if (labels.has(LABELS.accepted)) withdraw('the text changed since it was screened');
           flush();
           ask('screen', `screen-${hash}`); say(screen ? 'screen again: the text changed' : `screen: ${trusted ? 'opened by a maintainer' : 'opened outside the maintainer team'}`);
@@ -137,7 +136,7 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
         if (verdictLabel === LABELS.rejected && !trusted) {
           // A rejected text is never handed to an agent; a maintainer restates it in an issue of their own.
           if (labels.has(LABELS.accepted)) withdraw(`the screen rejected this issue (${findings}), so it is not handed to an agent`);
-          flush();
+          want(LABELS.question, false); flush();
           say(`screen ${screened.verdict}: ${findings}`);
           return null;
         }
@@ -147,7 +146,7 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
           const read = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, screened.at, roleOf) : null;
           if (!read?.ok) {
             if (read) withdraw(read.reason);
-            flush();
+            want(LABELS.question, true); flush();
             say(`screen flag: ${findings}; waits for ${LABELS.accepted}`);
             return null;
           }
@@ -155,25 +154,24 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
       }
 
       if (!assessed) {
-        want(LABELS.needsAcceptance, false);
+        want(LABELS.question, false);
         if (labels.has(LABELS.accepted) && assessment) withdraw('the text changed since it was assessed');
         flush();
         ask('assess', `assess-${hash}`); say(assessment ? 'assess again: the text changed' : 'architecture assessment');
         return null;
       }
       if (trusted && fit) {
-        want(LABELS.needsAcceptance, false); flush();
+        want(LABELS.question, false); flush();
         return `opened by ${author}, assessed fit`;
       }
-      want(LABELS.needsAcceptance, !fit);
       const since = latest(assessed.at, screen.at);
       const accepted = labels.has(LABELS.accepted) ? approval(issue, LABELS.accepted, since, roleOf) : null;
       if (accepted?.ok) {
-        want(LABELS.needsAcceptance, false); flush();
+        want(LABELS.question, false); flush();
         return `accepted by ${accepted.actor} (assessment ${assessed.verdict})`;
       }
       if (accepted) withdraw(accepted.reason);
-      flush();
+      want(LABELS.question, true); flush();
       say(`waits for ${LABELS.accepted} (assessment ${assessed.verdict}${trusted ? '' : ', screened'})`);
       return null;
     })();
@@ -197,22 +195,22 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
           ask('plan', `plan-${head}`, { pr: ref, findings: review.findings }); say(`plan revised after review of #${pr.number}`); continue;
         }
         if (review.verdict === 'approve' && trusted && fit) {
-          want(LABELS.planReview, false); flush();
+          want(LABELS.question, false); flush();
           ask('implement', `implement-${head}`, { pr: ref }); say(`implement #${pr.number}: plan approved by review`); continue;
         }
         const committed = pr.commits?.nodes?.[0]?.commit?.committedDate;
-        const approved = labels.has(LABELS.planApproved) ? approval(pr, LABELS.planApproved, latest(committed, review.at), roleOf) : null;
+        const approved = labels.has(LABELS.accepted) ? approval(pr, LABELS.accepted, latest(committed, review.at), roleOf) : null;
         if (approved?.ok) {
-          want(LABELS.planReview, false); flush();
+          want(LABELS.question, false); flush();
           ask('implement', `implement-${head}`, { pr: ref }); say(`implement #${pr.number}: plan approved by ${approved.actor}`); continue;
         }
-        want(LABELS.planReview, true);
+        want(LABELS.question, true);
         if (approved && !approved.ok) {
-          want(LABELS.planApproved, false);
-          write.comment = `${MARKER}\n\`${LABELS.planApproved}\` was removed: ${approved.reason}. An admin or maintainer can apply it again.`;
+          want(LABELS.accepted, false);
+          write.comment = `${MARKER}\n\`${LABELS.accepted}\` was removed: ${approved.reason}. An admin or maintainer can apply it again.`;
         }
         flush();
-        say(`#${pr.number} waits for ${LABELS.planApproved} (plan review: ${review.verdict})`);
+        say(`#${pr.number} waits for ${LABELS.accepted} (plan review: ${review.verdict})`);
         continue;
       }
       if (labels.has(LABELS.manual) || labels.has(LABELS.failed)) { say(`#${pr.number} needs the owner (${labels.has(LABELS.manual) ? LABELS.manual : LABELS.failed})`); continue; }
@@ -221,7 +219,6 @@ export function plan({ issues, roleOf, records = {}, directives = new Map() }) {
       const passed = review ? Object.fromEntries(Object.keys(REVIEW_LABELS).map((aspect) => [aspect, review[aspect]?.verdict === 'pass'])) : {};
       for (const [aspect, label] of Object.entries(REVIEW_LABELS)) want(label, Boolean(passed[aspect]));
       const all = review && Object.values(passed).every(Boolean);
-      want(LABELS.ready, Boolean(all));
       flush();
       if (!review) { ask('review', `review-${head}`, { pr: ref }); say(`review #${pr.number}`); continue; }
       if (all) { say(`#${pr.number} is ready to merge`); continue; }

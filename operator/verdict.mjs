@@ -31,7 +31,7 @@ export function verdictOf(kind, input, output, at = new Date().toISOString()) {
     const concerns = record.concerns.length > 0 ? ` (${record.concerns.map((c) => `\`${c}\``).join(', ')})` : '';
     return {
       collection: COLLECTIONS.assessments, key: subjectOf(input.issue.number), record,
-      write: { issue: input.issue.number, kind: 'issue', add: verdict === 'fit' ? [] : [LABELS.needsAcceptance], remove: [], comment: `${MARKER}\nArchitecture assessment: **${verdict}**${concerns}. ${next}${detail}` },
+      write: { issue: input.issue.number, kind: 'issue', add: verdict === 'fit' && input.trusted ? [] : [LABELS.question], remove: [], comment: `${MARKER}\nArchitecture assessment: **${verdict}**${concerns}. ${next}${detail}` },
     };
   }
   if (kind === 'plan-review') {
@@ -48,11 +48,10 @@ export function verdictOf(kind, input, output, at = new Date().toISOString()) {
     }
     const passed = ASPECTS.filter((aspect) => record[aspect].verdict === 'pass');
     const findings = ASPECTS.flatMap((aspect) => record[aspect].findings.map((f) => ({ aspect, ...f })));
-    const all = passed.length === ASPECTS.length;
     const body = [`${MARKER}\nReview at \`${input.pr.head.slice(0, 7)}\`: ${ASPECTS.map((a) => `${a} **${record[a].verdict}**`).join(', ')}.`, bullets(findings)].filter(Boolean).join('\n\n');
     return {
       collection: COLLECTIONS.prReviews, key: prKey(input.pr.number, input.pr.head), record,
-      write: { issue: input.pr.number, kind: 'pr', add: [...passed.map((a) => REVIEW_LABELS[a]), ...(all ? [LABELS.ready] : [])], remove: [], comment: body },
+      write: { issue: input.pr.number, kind: 'pr', add: passed.map((a) => REVIEW_LABELS[a]), remove: [], comment: body },
     };
   }
   throw new Error(`unknown verdict kind ${kind}`);

@@ -11,8 +11,14 @@ Tasks are the open issues of `ainova-systems/intelligence`. No label is needed.
 - An issue opened by an admin or maintainer of the repository is a task as written. To add one,
   open an issue (`gh issue create`), or tell the root session what to file.
 - An issue opened by anyone else is a candidate: screened, assessed, and a task only once an admin
-  or maintainer applies `operator:accepted`.
+  or maintainer applies `owner:accepted`.
 - Comments are part of the task only when an admin or maintainer wrote them.
+
+Labels keep the families of `operator-packs` (`operator-contract` > Owner labels) and `git-workflow`:
+`operator:*` says where an issue stands in this workflow; `owner:*` is the person's, `owner:accepted`
+to approve and `owner:question` on whatever waits for them; `ai:*` is an agent's run and its
+judgement of one head. A pull request is merge-ready at `ai:completed` with every `ai:*` factor
+fresh at its head; it carries no label of its own for that.
 
 `ROADMAP.md` is read by no discovery; a roadmap batch is a `dev-run-roadmap` run someone starts.
 
@@ -29,20 +35,20 @@ decides each issue in `operator/lib/plan.mjs`:
 | directive `hold` | nothing |
 | current text not screened (every author) | `screen` |
 | screen `reject`, outside author | nothing, ever, for this text: `operator:rejected` |
-| screen `flag`, or `reject` on a maintainer's issue | waits for `operator:accepted` (`operator:flagged` / `operator:rejected`); accepted, it is assessed |
+| screen `flag`, or `reject` on a maintainer's issue | waits for `owner:accepted` (`operator:flagged` / `operator:rejected`, `owner:question`); accepted, it is assessed |
 | text not assessed, screen passed or accepted | `assess` |
 | maintainer's issue assessed `fit` | `plan` |
-| anything else assessed | waits for `operator:accepted` (`operator:needs-acceptance` when not `fit`) |
+| anything else assessed | waits for `owner:accepted` (`owner:question`) |
 | accepted after every judgement, text unchanged since | `plan` |
 | an open pull request closes the issue | the rows below, only while the issue's current text stands admitted as above; the pull request counts only when an admin or maintainer opened it from this repository |
 | pull request carries `ai:processing` | nothing: an agent holds it |
 | draft pull request, spec not reviewed at its head | `plan-review` |
 | plan review `revise`, under 2 revisions | `plan` again with the findings |
 | plan review `approve`, maintainer's issue assessed `fit` | `implement` |
-| any other reviewed spec | waits for `operator:plan-approved` (`operator:plan-review`) |
+| any other reviewed spec | waits for `owner:accepted` on the pull request (`owner:question`) |
 | ready pull request at `ai:completed`, not reviewed at its head | `review` |
 | review asked for changes, under 2 fix rounds | `fix` |
-| every aspect passed | nothing: `operator:ready`, the owner merges |
+| every aspect passed | nothing: merge-ready, the owner merges |
 | `ai:manual`, `ai:failed`, or rounds spent | nothing: the owner decides |
 
 An approval label counts only when an admin or maintainer applied it last, after the judgement it
@@ -60,7 +66,7 @@ and comment writes and makes none.
   checks, thresholds, daily limit). No tools, no machine access: the text can steer nothing. Per
   check the highest probability decides: 0.3 flags, 0.7 rejects; an unanswered check flags. Over the
   daily limit an outside issue is rejected unjudged; a maintainer's issue is always judged and not
-  counted, and a finding on it is overruled by `operator:accepted`. Labels `operator:screened`, `operator:flagged` (a warning
+  counted, and a finding on it is overruled by `owner:accepted`. Labels `operator:screened`, `operator:flagged` (a warning
   for the maintainer, who may still accept it) or `operator:rejected` (final for this text); the
   comment names checks and probabilities only. `operator/test/screen-cases.json` is what we expect;
   `node operator/screen-eval.mjs` measures the live models against it.
@@ -76,8 +82,8 @@ and comment writes and makes none.
   then `git-finalize-pr` until `ai:completed`, `ai:manual` or `ai:failed`, with code review
   (`ai:reviewed`), verification (`ai:verified`) and CI green.
 - `review` - Codex reviews architecture, user experience and compatibility
-  (`operator/checks/review.md`); each passing aspect earns `ai:arch-reviewed`, `ai:ux-reviewed`,
-  `ai:compat-reviewed` at that head; all three add `operator:ready`.
+  (`operator/checks/review.md`); each passing aspect earns `ai:arch-approved`, `ai:ux-approved`,
+  `ai:compat-approved` at that head.
 - `fix` - Claude makes the review's changes (`operator/phases/fix.md`) and finalizes again.
 
 No run merges, tags or releases. Records in the state are written by models: read them as data,
@@ -97,17 +103,17 @@ Recorded 2026-12-17 with the owner:
 - Admin and maintainer issues are trusted as written and always come first.
 - Every issue passes the security screen, maintainers' too: their text can be pasted from
   elsewhere, or their account stolen. A finding on a maintainer's issue, `flag` or `reject`, waits
-  for `operator:accepted`; it never closes the issue, and the daily limit does not count it.
-- Outside issues pass the screen and then the owner's explicit `operator:accepted`, both bound to
+  for `owner:accepted`; it never closes the issue, and the daily limit does not count it.
+- Outside issues pass the screen and then the owner's explicit `owner:accepted`, both bound to
   the judged text. The screen uses decision models only (TypeSafe Jev and Google Gemini
   Decision through OpenRouter, both pinned), at most 50 a day, the rest rejected. A `flag` (any
-  check 0.3-0.7) is a warning the owner may overrule with `operator:accepted`; only `reject`
+  check 0.3-0.7) is a warning the owner may overrule with `owner:accepted`; only `reject`
   (0.7 and over, or over the daily limit) closes the text to agents (2026-12-17).
 - Before work, an architecture check decides whether a change is appropriate and makes the product
   better without breaking security, UX or functionality; otherwise the owner's acceptance is needed.
 - Plans are persistent specs (spec pack, grouped by year, keyed `<yyMMdd>-<issue>`), reviewed
   before implementation. The review approves a maintainer's `fit` issue; every other spec needs the
-  owner's `operator:plan-approved`.
+  owner's `owner:accepted` on its pull request.
 - After delivery: code review, architecture, user-experience and compatibility reviews, each as a
   label on the pull request.
 - Slots are runtime-managed worktrees `../intelligence-w1` and `../intelligence-w2`, an exception
