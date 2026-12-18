@@ -77,8 +77,9 @@ workflows:
           operator/checks/review.md in this repository describes, and answer only with the JSON the
           output schema requires.
       review-verdict: { kind: script, command: node operator/verdict.mjs review, timeout: 2m }
-      # A live Claude session in the slot's tab, one per issue kept across its phases: a person can watch
-      # and type into it, and the runtime ends it once the result file is written.
+      # Live Claude sessions in the slot's tab, one per issue and phase, continued by that phase's later
+      # rounds: a person can watch and type into them, and the runtime ends each run once its result
+      # file is written.
       plan:
         kind: interactive
         engine: claude
