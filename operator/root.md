@@ -121,6 +121,9 @@ Recorded 2026-12-17 with the owner:
   for more parallel work: `operator slot add slot --subject issue-<n>`.
 - A run ends at a merge-ready pull request; merging and releasing stay the owner's.
 - Next, for every Operator repository: run agents in Docker `sbx` sandboxes.
+- Labels follow the `operator-packs` and `git-workflow` families (2026-12-18): the approval first
+  recorded as `operator:accepted` and `operator:plan-approved` is `owner:accepted`, and what waits
+  for the owner carries `owner:question`.
 
 ## Changing this workflow
 

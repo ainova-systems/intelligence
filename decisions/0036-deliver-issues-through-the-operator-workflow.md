@@ -33,6 +33,9 @@ work and the merge, and with every change planned and reviewed before and after 
 5. Agent slots are runtime-managed worktrees `../intelligence-w<n>`, the one exception to the
    no-worktree rule in `product.md`.
 
+Label names were realigned with the `operator-packs` and `git-workflow` families on 2026-12-18;
+the owner's approval, first named `operator:accepted`, is `owner:accepted`.
+
 ## Consequences
 
 - Workflow changes land through pull requests like product changes and are tested by
