@@ -77,9 +77,10 @@ workflows:
           operator/checks/review.md in this repository describes, and answer only with the JSON the
           output schema requires.
       review-verdict: { kind: script, command: node operator/verdict.mjs review, timeout: 2m }
-      # Claude in a slot, one session per issue kept across its phases.
+      # A live Claude session in the slot's tab, one per issue kept across its phases: a person can watch
+      # and type into it, and the runtime ends it once the result file is written.
       plan:
-        kind: agent
+        kind: interactive
         engine: claude
         pool: slot
         placement: herdr
@@ -92,7 +93,7 @@ workflows:
           Follow operator/phases/plan.md in this working directory for the operation input file
           {input}, and write the operation result (contract 1) to {result}.
       implement:
-        kind: agent
+        kind: interactive
         engine: claude
         pool: slot
         placement: herdr
@@ -105,7 +106,7 @@ workflows:
           Follow operator/phases/implement.md in this working directory for the operation input file
           {input}, and write the operation result (contract 1) to {result}.
       fix:
-        kind: agent
+        kind: interactive
         engine: claude
         pool: slot
         placement: herdr

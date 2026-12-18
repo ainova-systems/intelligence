@@ -73,7 +73,8 @@ and comment writes and makes none.
 - `assess` - Codex, read-only in this checkout, judges fit against `operator/checks/assess.md`:
   appropriate, better product, security, UX, functionality, compatibility, architecture, scope.
   `fit`, `concerns` or `decline`; the comment on an outside issue names the verdict and concerns only.
-- `plan` - Claude in a slot (`operator/phases/plan.md`): a spec in
+- `plan` - a live Claude session in a slot's tab (`kind: interactive`, the same session for the
+  issue's later phases), which a person can watch and answer (`operator/phases/plan.md`): a spec in
   `docs/specs/<yyyy>/<yyMMdd>-<issue>-<slug>/` with `spec-create`, `spec-plan`, `spec-validate`,
   committed to a `fix/` or `feature/` branch in a draft pull request closing the issue.
 - `plan-review` - Codex checks the spec for acceptance, consistency and a clean fix
