@@ -112,7 +112,9 @@ Recorded 2026-12-17 with the owner:
   label on the pull request.
 - Slots are runtime-managed worktrees `../intelligence-w1` and `../intelligence-w2`, an exception
   to the no-worktree rule in `intelligence/rules/product.md`. A further slot only when the owner asks
-  for more parallel work: `operator slot add slot --subject issue-<n>`.
+  for more parallel work: `operator slot add slot --subject issue-<n>`. A slot's watched runs open
+  in the herdr workspace of its own name, `intelligence-w<n>`, so a tab's workspace shows the
+  checkout it works in; a slot whose workspace does not exist runs headless.
 - A run ends at a merge-ready pull request; merging and releasing stay the owner's.
 - Next, for every Operator repository: run agents in Docker `sbx` sandboxes.
 
