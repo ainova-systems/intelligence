@@ -18,7 +18,7 @@ pools:
   # each, only on the owner's request: `operator slot add slot --subject issue-<n>`.
   slot:
     workspaces:
-      w: { count: 2, cwd: '../intelligence-{name}', herdr: intelligence, worktree: true }
+      w: { count: 2, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
 workflows:
   issues:
     triggers:
