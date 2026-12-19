@@ -88,7 +88,8 @@ sync_lock_read_owner() {
 # whole process group when the owner recorded one, else its pid. Only "No such
 # process" proves that; a permission refusal is another user's live process,
 # and any other answer keeps the lock. A waiting command asks on every look, so
-# a live holder is asked without the subshell that reading the message takes.
+# a live holder this user may signal is asked without the subshell that reading
+# the message takes.
 sync_lock_holder_gone() {
     local target="$IS_LOCK_PID" answer
     [ -z "$IS_LOCK_PGID" ] || target="-$IS_LOCK_PGID"
