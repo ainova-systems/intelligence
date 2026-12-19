@@ -30,8 +30,8 @@ product review skill and `operator/root.md`. The owner's choices:
 3. **The queue stays GitHub issues; records go to `changes/`.** There is no `todo/` folder. A new
    record is written on the pull request's branch straight to `changes/<yyyy>/Q<n>/`
    (`spec_grouping: year-quarter`, `spec_folder: date-id`, named `<yyMMdd>-<issue>-<slug>`), and is
-   never moved after merge (`spec_archive: none`). `docs/specs/` stays as history in
-   `spec_archive_dirs`; nothing is moved there. Skill names keep `spec-`.
+   never moved after merge (`spec_archive: none`). `spec_archive_dirs` keeps `docs/specs/`, the
+   earlier records folder, so a record written there is still found; nothing is moved there. Skill names keep `spec-`.
 4. **Plans are reviewed before implementation** by the pack's plan review: Codex runs the pack's
    `operator-judge-plan`, with a budget of two revisions. The criteria of the former
    `operator/checks/plan-review.md` are the pack skill's own, so no project skill replaces it.
@@ -51,7 +51,8 @@ the runtime's credentials file.
 ## Consequences
 
 - Supersedes 0036 in part: point 4 - specs, the reviews after delivery and their labels, and runs
-  that never merge - and point 2's `owner:accepted` on issues, which is now `owner:admitted`. Its
+  that never merge - and the `owner:accepted` of points 2 and 3 on issues, which is now
+  `owner:admitted`. Its
   points 1, 3 and 5 stand: issues as the queue, the decision-model screen, runtime-managed slots.
 - A pull request moves through the pack's milestones (In Queue, Plan Review, Development, Code
   Review, Verification, Human Review, Merge Queue); the subject of a run is `pr-<n>`, or `issue-<n>`
@@ -62,6 +63,9 @@ the runtime's credentials file.
 - The workflow's own code is `operator/discover.mjs`, `operator/lib/discovery.mjs` and
   `operator/screen-model.mjs`, tested against the pack's contract cases by `verify.sh tests`, which
   reads the pack scripts at the commits `intelligence.lock` pins.
+- The workflow itself is changed in a detached worktree of the checkout the service runs from, as
+  `operator/root.md` has said since 0036: a second exception to the no-worktree rule in
+  `product.md`, beside 0036's slots, which `product.md` now names.
 
 ## Rejected
 

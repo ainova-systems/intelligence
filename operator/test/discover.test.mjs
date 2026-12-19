@@ -44,3 +44,13 @@ test('a claim no run holds is looked at in its slot, and handed over once the ow
 test('standalone, any claim skips', () => {
   assert.ok(decide({ ...base, labeledAt: '2026-12-19T08:00:00Z' }, state(), { standalone: true }).skip);
 });
+
+test('stalled CI is restarted even while the pull request waits on it as a skip', async () => {
+  const { stalledCi } = await import('../discover.mjs');
+  const waiting = { ...base, role: 'verification', labels: new Set(), ciState: 'pending', runs: [{ databaseId: 1 }] };
+  assert.ok(decide(waiting, state()).skip, 'verification waits while CI runs');
+  const forge = { stalledRuns: (runs) => runs, unscheduledRuns: (runs) => runs, ciRestartStep: (raw, runs) => (runs.length ? 'reopen' : null) };
+  assert.equal(stalledCi(waiting, forge).step, 'reopen');
+  assert.equal(stalledCi({ ...waiting, ciState: 'success' }, forge), null);
+  assert.equal(stalledCi({ ...waiting, labels: new Set(['owner:onhold']) }, forge), null);
+});

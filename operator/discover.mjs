@@ -157,6 +157,20 @@ export function decide(pr, state, { standalone = false, now = new Date().toISOSt
   return { request: request(pr, routed, { suffix, input }) };
 }
 
+/**
+ * The restart step a pull request's stalled CI needs now, `{ raw, unscheduled, step }`, or null: a
+ * deciding run the forge never gave a job, restarted one step per pass whatever the pull request waits
+ * for, since a head waiting on CI is usually a skip (discovery-contract.md > Stalled CI).
+ */
+export function stalledCi(pr, forge = forgeLib) {
+  if (!pr.role || pr.ciState !== 'pending' || pr.labels.has(config.labels.onhold)) return null;
+  const stalled = forge.stalledRuns(pr.runs, config);
+  const unscheduled = stalled.length ? forge.unscheduledRuns(stalled) : [];
+  const raw = { number: pr.number, headRefOid: pr.head, comments: pr.notes.filter((note) => note.kind === 'comment') };
+  const step = forge.ciRestartStep(raw, unscheduled);
+  return step ? { raw, unscheduled, step } : null;
+}
+
 const STANDALONE_SKILL = {
   intake: 'operator-intake', plan: 'operator-plan', implement: 'operator-implement', verify: 'operator-verify', merge: 'operator-merge',
 };
@@ -181,6 +195,13 @@ function pass({ standalone = false } = {}) {
   }
 
   for (const pr of prs) {
+    if (!standalone) {
+      const restart = stalledCi(pr);
+      if (restart) {
+        if (!dryRun) forgeLib.restartCi(restart.raw, restart.unscheduled, restart.step, { config });
+        lines.push(`${dryRun ? 'would restart' : 'restarted'} CI of #${pr.number} (${restart.step})`);
+      }
+    }
     const decision = decide(pr, state, { standalone });
     if (decision.held) { next.push(decision.held); lines.push(`#${pr.number}: held-claim (${decision.held.key})`); continue; }
     if (decision.skip) { if (pr.role) lines.push(`#${pr.number} waits: ${decision.skip}`); continue; }
@@ -188,17 +209,6 @@ function pass({ standalone = false } = {}) {
     lines.push(standalone
       ? `pr-${pr.number}: ${decision.request.operation === 'product-review' ? `/${profile.product_review_skill}` : `/${STANDALONE_SKILL[decision.request.operation] ?? decision.request.operation}`} ${pr.number}`
       : `#${pr.number}: ${decision.request.operation} (${decision.request.key})`);
-    // A deciding CI run the forge never gave a job: restart it, one step per pass (discovery-contract.md > Stalled CI).
-    if (!standalone && pr.ciState === 'pending') {
-      const stalled = forgeLib.stalledRuns(pr.runs, config);
-      const unscheduled = stalled.length ? forgeLib.unscheduledRuns(stalled) : [];
-      const raw = { number: pr.number, headRefOid: pr.head, comments: pr.notes.filter((note) => note.kind === 'comment') };
-      const step = forgeLib.ciRestartStep(raw, unscheduled);
-      if (step) {
-        if (!dryRun) forgeLib.restartCi(raw, unscheduled, step, { config });
-        lines.push(`${dryRun ? 'would restart' : 'restarted'} CI of #${pr.number} (${step})`);
-      }
-    }
   }
 
   // The issue queue: the gate's judgements, then intake into a free slot.

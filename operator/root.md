@@ -106,32 +106,11 @@ code is tested by `node --test operator/test/*.test.mjs` against the pack's cont
 
 ## Decisions the person made
 
-Recorded 2026-12-17 (decision 0036), still standing:
-
-- Tasks are GitHub issues; a label is not what makes one a task.
-- Every issue passes the security screen, maintainers' too: their text can be pasted from elsewhere,
-  or their account stolen. The screen uses decision models only (TypeSafe Jev and Google Gemini
-  Decision through OpenRouter, both pinned), at most 50 a day for outside authors, the rest rejected.
-  A `flag` (any check 0.3-0.7) is a warning the owner may overrule; a `reject` (0.7 and over) closes
-  an outside author's text to agents, and on a maintainer's issue waits for the owner.
-- Slots are runtime-managed worktrees `../intelligence-w1` and `../intelligence-w2`, an exception
-  to the no-worktree rule in `intelligence/rules/product.md`. A further slot only when the owner asks
-  for more parallel work. Watched runs and the root sessions open in Herdr Core terminals
-  (`terminal: hc`, 2026-12-18).
-- Next, for every Operator repository: run agents in Docker `sbx` sandboxes.
-
-Recorded 2026-12-19 (decision 0038):
-
-- The workflow runs the operator packs' phase skills; this repository keeps its configuration,
-  discovery, screen command and product review skill.
-- Trust: an admin's or maintainer's issue goes straight in on a clean screen and a `fit`; any other
-  issue, or any flagged or `concerns` one, needs `owner:admitted` bound to the judged text.
-- A small issue is planned in its pull request body, a complex one gets a spec record in
-  `changes/<yyyy>/Q<n>/`, never moved after merge; `docs/specs/` stays as history.
-- Plans are reviewed by Codex with the pack's `operator-judge-plan`, two rounds.
-- `owner:accepted` on a pull request means merge this head; plan approval by label is dropped.
-- Product review (architecture, CLI user experience, compatibility) earns `ai:approved`; round
-  budgets are two.
+The owner's decisions behind this workflow are decision records, read there rather than restated:
+`decisions/0036-deliver-issues-through-the-operator-workflow.md` (issues as the queue, the
+decision-model screen, the slots) and `decisions/0038-run-the-operator-workflow-on-the-operator-packs.md`
+(the packs' phase skills, trust, plans and records, merge on accept, product review). Still open from
+0036: run agents in Docker `sbx` sandboxes, for every Operator repository.
 
 ## Changing this workflow
 

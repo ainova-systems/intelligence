@@ -3,7 +3,7 @@
 Date: 2026-12-17
 Status: accepted
 
-Superseded by 0038 in part: point 4, and point 2's `owner:accepted` on issues. Specs, reviews and labels follow the operator packs: an issue is admitted with `owner:admitted`, and `owner:accepted` on a pull request has the pipeline merge it.
+Superseded by 0038 in part: point 4, and the `owner:accepted` of points 2 and 3 on issues. Specs, reviews and labels follow the operator packs: an issue is admitted with `owner:admitted`, and `owner:accepted` on a pull request has the pipeline merge it.
 
 ## Context
 
@@ -33,7 +33,7 @@ work and the merge, and with every change planned and reviewed before and after 
    issue stands, `owner:*` for the person (`owner:accepted`, and `owner:question` on what waits for
    them), `ai:*` for an agent's run and its judgement of one head. Runs never merge or release.
 5. Agent slots are runtime-managed worktrees `../intelligence-w<n>`, the one exception to the
-   no-worktree rule in `product.md`.
+   no-worktree rule in `product.md` (0038 names the second: changing the workflow itself).
 
 Label names were realigned with the `operator-packs` and `git-workflow` families on 2026-12-18;
 the owner's approval, first named `operator:accepted`, is `owner:accepted`.

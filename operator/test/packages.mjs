@@ -5,7 +5,7 @@
 // packages. A package that cannot be read or fetched fails the run: the tests never pass unrun.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,9 +27,12 @@ export function lockedPackages(text) {
 }
 
 function fetched(lock) {
-  const out = join(tmpdir(), 'intelligence-operator-packages', NEEDED.map((name) => lock[name].sha.slice(0, 12)).join('-'));
+  // A per-user cache: code the tests import never comes from a folder another user can write.
+  const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'intelligence-operator-packages');
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
+  const out = join(cache, NEEDED.map((name) => lock[name].sha.slice(0, 12)).join('-'));
   if (NEEDED.every((name) => existsSync(join(out, name)))) return out;
-  const work = mkdtempSync(join(tmpdir(), 'intelligence-operator-packages-'));
+  const work = mkdtempSync(join(cache, 'fetch-'));
   try {
     for (const name of NEEDED) {
       const { url, path, sha } = lock[name];
