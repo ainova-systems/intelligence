@@ -10,7 +10,7 @@ verdict scripts and phase prompts, issue-shaped subjects and records in the runt
 operator-development pack (`@ainova-systems/operator-development`, operator-packs 0.27.0) now ships
 the same flow as phase skills - an issue gate, intake, plan with a plan review, implement, code and
 product review, verify and merge - routed by pull request milestones, with its state on the pull
-request itself, and the spec pack (0.22.0) records changes in the shapes this repository wants.
+request itself, and the spec pack (0.23.0) records changes in the shapes this repository wants.
 Keeping the hand-built copy would mean maintaining a second implementation of a contract the packs
 already test.
 
@@ -25,8 +25,9 @@ product review skill and `operator/root.md`. The owner's choices:
    anyone else's issue, and any flagged or `concerns` issue, needs the owner's `owner:admitted`,
    bound to the text that was judged.
 2. **A plan lives where the change needs it.** The spec pack decides through profile `flow_plan`
-   (`spec-plan`), with `spec_min_level: none`: a small issue is planned in its pull request body, a
-   complex one gets a spec record.
+   (`spec-plan`), with `spec_min_level: none`: a small issue, below the spec pack's threshold, gets
+   no record - `spec-plan` writes its plan into the pull request body's `## Plan` (spec pack
+   0.23.0) - and a complex one gets a spec record.
 3. **The queue stays GitHub issues; records go to `changes/`.** There is no `todo/` folder. A new
    record is written on the pull request's branch straight to `changes/<yyyy>/Q<n>/`
    (`spec_grouping: year-quarter`, `spec_folder: date-id`, named `<yyMMdd>-<issue>-<slug>`), and is
