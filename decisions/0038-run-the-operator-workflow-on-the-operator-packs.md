@@ -25,9 +25,10 @@ product review skill and `operator/root.md`. The owner's choices:
    anyone else's issue, and any flagged or `concerns` issue, needs the owner's `owner:admitted`,
    bound to the text that was judged.
 2. **A plan lives where the change needs it.** The spec pack decides through profile `flow_plan`
-   (`spec-plan`), with `spec_min_level: none`: a small issue, below the spec pack's threshold, gets
-   no record - `spec-plan` writes its plan into the pull request body's `## Plan` (spec pack
-   0.23.0) - and a complex one gets a spec record.
+   (`spec-plan`), with `spec_min_level: file`: a small issue, below the spec pack's threshold, gets
+   a single-file record, `<key>-<slug>.md`, and a complex one a spec folder. A plan is never kept in
+   the pull request body, which nobody reads again after the merge; the body links the record.
+   (Amended: the first cut used `spec_min_level: none` and the body's `## Plan`.)
 3. **The queue stays GitHub issues; records go to `changes/`.** There is no `todo/` folder. A new
    record is written on the pull request's branch straight to `changes/<yyyy>/Q<n>/`
    (`spec_grouping: year-quarter`, `spec_folder: date-id`, named `<yyMMdd>-<issue>-<slug>`), and is
