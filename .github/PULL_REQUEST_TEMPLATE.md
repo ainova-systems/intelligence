@@ -8,7 +8,8 @@
 - **Why it must change:**
 
 ## Sources
-<!-- One line per issue or record this change answers ("partly" when it does). -->
+<!-- One line per issue or record this change answers ("partly" when it does), including
+     its plan record under changes/. -->
 None
 
 ## Impact
@@ -33,8 +34,8 @@ None
 -
 
 ## Release
-<!-- The engine/VERSION version this lands in and its one-line CHANGELOG entry
-     (release.md), or "None" when nothing shipped changes. -->
+<!-- The engine/VERSION version this lands in and its one-line CHANGELOG entry, or "None"
+     when nothing shipped changes. A new version moves every lockstep file (release.md). -->
 None
 
 ## Deployment notes
