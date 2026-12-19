@@ -29,6 +29,7 @@ sources:
     - ".intelligence/packages/@ainova-systems/sync/agents"
     - "intelligence/agents"
   skills:
+    - ".intelligence/packages/@ainova-systems/operator-development/skills"
     - ".intelligence/packages/@ainova-systems/spec/skills"
     - ".intelligence/packages/@ainova-systems/core/skills"
     - ".intelligence/packages/@ainova-systems/sync/skills"
@@ -67,6 +68,7 @@ targets:
 # distrust that catalog — including the default seeded below.
 registries:
   - "https://github.com/ainova-systems/intelligence-registry.git"
+  - "https://github.com/ainova-systems/operator-packs.git"
 
 packages:
   "@ainova-systems/sync":
@@ -74,4 +76,6 @@ packages:
   "@ainova-systems/core":
     version: "latest"
   "@ainova-systems/spec":
+    version: "latest"
+  "@ainova-systems/operator-development":
     version: "latest"

@@ -3,6 +3,8 @@
 Date: 2026-12-17
 Status: accepted
 
+Superseded by 0038 in part: point 4, and point 2's `owner:accepted` on issues. Specs, reviews and labels follow the operator packs: an issue is admitted with `owner:admitted`, and `owner:accepted` on a pull request has the pipeline merge it.
+
 ## Context
 
 The repository is public: anyone can open an issue, and an agent that implements an issue pushes

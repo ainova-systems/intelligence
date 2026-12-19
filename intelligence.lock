@@ -20,3 +20,9 @@ packages:
     path: "packs/spec"
     resolved: "v0.22.0"
     sha: "5f3aa33f1e0619b8b8801db28194be07e13778ae"
+  "@ainova-systems/operator-development":
+    requested: "latest"
+    url: "https://github.com/ainova-systems/operator-packs.git"
+    path: "packs/development"
+    resolved: "v0.27.0"
+    sha: "d40da79f605b89f97e1b1cfeced21eb2565b75b0"

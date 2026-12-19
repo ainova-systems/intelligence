@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["head", "verdict", "route", "owner_question", "findings", "report"],
+  "properties": {
+    "head": { "type": "string" },
+    "verdict": { "type": "string", "enum": ["APPROVE", "RETURN"] },
+    "route": { "type": "string", "enum": ["none", "development", "plan", "owner"] },
+    "owner_question": { "type": "string", "maxLength": 1500 },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["aspect", "severity", "file", "summary"],
+        "properties": {
+          "aspect": { "type": "string", "enum": ["architecture", "ux", "compatibility"] },
+          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
+          "file": { "type": "string" },
+          "summary": { "type": "string", "maxLength": 800 }
+        }
+      }
+    },
+    "report": { "type": "string" }
+  }
+}

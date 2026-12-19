@@ -29,6 +29,19 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 | Skill | Description |
 |-------|-------------|
+| operator-answer-questions | Go through what the pipeline waits on the person for - its open questions and stopped runs - one at a time, post each answer where the run reads it, then list the pull requests waiting for the person's accept. Run by hand, one pass per run; with a PR number, only that pull request. |
+| operator-contract | The run contract every operator-* skill follows: input, result, claims, owner labels and questions, comment markers, judging stages, and running by hand. Load it before running any operator-* skill. |
+| operator-finalize-manual | Hand a task the owner started by hand in a manual slot to the runtime: open or reuse its pull request there, bind it to that slot and let the runtime run every phase in it until it merges or closes. Run only by hand; the runtime's own pick is operator-intake. |
+| operator-implement | Run one Development round for a pull request through the project's implementation skill, then hand the pushed head to review in `codeReview`, or a complete, reviewed, green head to `verification`. Runs as the runtime's implement operation, or by hand. |
+| operator-intake | Take the next non-conflicting item from the project's work queue, or a trusted queue issue, into the development pipeline, adopt a pull request handed to the pipeline, or close an owner-rejected or cancelled attempt and maintain its queue item. Runs as the runtime's intake operation, or by hand. |
+| operator-judge-issue | Judge, read-only, whether an issue's request belongs in this product before anyone plans it: fit, concerns, or decline. The default issue gate assessment (operator_config issueGate.assess); posts nothing. |
+| operator-judge-plan | Judge one pull request's plan before implementation, read-only: approve it, return findings the planner can fix, or name the one question only the owner can answer. The default profile plan_review_skill; posts nothing. |
+| operator-merge | Merge one owner-accepted pull request only while its checks, factors and business gates still hold on the accepted head. Runs as the runtime's merge operation, or by hand. |
+| operator-plan | Capture the acceptance criteria and write the implementation plan for one queued pull request, then hand it to the `development` milestone. Runs as the runtime's plan operation, or by hand. |
+| operator-plan-review | Post a finished runtime plan review of one pull request head as its report, then send the PR on to development, back to planning with the findings, or to the owner. Runs as the runtime's plan-review-verdict operation. |
+| operator-product-review | Post a finished runtime product review of one pull request head as its report, write ai:approved when it approves, then send the PR on to verification or back to development, planning or the owner. Runs as the runtime's product-review-verdict operation. |
+| operator-review | Post a finished runtime review of one pull request head as its review report, write ai:reviewed when it passes, then move the PR from `codeReview` to development, or to verification after a clean review of a finished head. Runs as the runtime's review-verdict operation. |
+| operator-verify | Admit the oldest waiting draft to QA, verify its current head and triage owner feedback, then hand the pull request to Human Review or back to Development. Runs as the runtime's verify operation, or by hand. |
 | spec-answer | Resolves a blocked spec's open decisions with the developer, one at a time, records what each answer changed, and corrects an earlier answer on request. Questions owned by someone outside the session stay open. |
 | spec-approve | Records the owner's approval of a reviewed spec: the autonomous queue's entry, or the supervised approval line when the profile asks for one. Under the default supervised setting a plan with no open question is already approved. |
 | spec-audit-docs | Audits documentation claims against the code and classifies each mismatch as drift or violation. Read-only by default. |
@@ -70,6 +83,7 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 | intelligence-update-context | Create, revise, or remove project rules, agents, and skills |
 | intelligence-upgrade | Upgrade Intelligence and installed packages with migration checks |
 | [dev-build-adapter](intelligence/skills/dev-build-adapter/SKILL.md) | Implement and verify built-in or project-owned Intelligence adapters |
+| [dev-review-product](intelligence/skills/dev-review-product/SKILL.md) | Judge one finished pull request head of this repository as product - architecture, CLI user experience, compatibility - read-only, and answer APPROVE or RETURN with a route. The Operator workflow's product_review_skill; posts nothing. |
 | [dev-run-roadmap](intelligence/skills/dev-run-roadmap/SKILL.md) | Implement one roadmap batch through a merge-ready PR |
 | [dev-update-model-defaults](intelligence/skills/dev-update-model-defaults/SKILL.md) | Move tier model defaults to current vendor models |
 
@@ -294,7 +308,8 @@ Autonomous runs never merge themselves; what makes a PR accept-ready is *Ready, 
 
 Values verified against `.github/workflows/`, `CONTRIBUTING.md`, `npm/package.json`,
 `engine/VERSION` and the commit history. Skills read this first and only
-auto-detect what is absent.
+auto-detect what is absent. The Operator keys are the operator-development pack's
+(`templates/operator-project-profile.md`); `operator/root.md` says what they run.
 
 ## Branching
 
@@ -355,9 +370,12 @@ auto-detect what is absent.
 
 ## Documentation
 
-- specs_dir: docs/specs
-- spec_grouping: yearly
+- specs_dir: changes
+- spec_archive_dirs: docs/specs
+- spec_archive: none
+- spec_grouping: year-quarter
 - spec_folder: date-id
+- spec_min_level: none
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions
@@ -371,6 +389,24 @@ auto-detect what is absent.
 - tracker: github
 - tracker_cli: gh
 - tracker_item_ref: #123
+
+## Operator
+
+- operator_config: operator/config.json
+- operator_discover: node operator/discover.mjs
+- forge_cli: OPERATOR_CONFIG=operator/config.json node .intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/forge-github.mjs
+- qa_status: none
+- flow_plan: spec-plan
+- plan_review_skill: operator-judge-plan
+- plan_review_rounds: 2
+- product_review_skill: dev-review-product
+- ux_review_skill: none
+- judge_runner: none
+- pr_success_factors: ai:verified, ai:reviewed, ai:approved
+- max_pr_rounds: 2
+- verify_section: Manual Verification
+- qa_checks: none
+- digest_exclude: none
 
 
 # Intelligence product repository
@@ -396,6 +432,7 @@ public command model. Neither model can be reconstructed from historical code.
 | `intelligence/skills/` | repository-only workflows, including `dev-build-adapter`; excluded from distributed content |
 | `npm/` | Node launcher and distribution build |
 | `docs/` `examples/` `decisions/` | CLI reference, manifest fixtures, internal architecture records |
+| `operator/` `operator.yaml` `changes/` | this repository's own Operator workflow (`operator/root.md`) and the change records its runs write |
 
 The executable and its content are separate on purpose: `engine/` holds scripts,
 `packages/sync/` holds content installed into consuming projects. The bundle seed
@@ -423,9 +460,10 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The one exception is the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
-runtime creates, locks and resets for its runs (`operator/root.md`). A run started in a
-slot works there and creates no other.
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
+worktree in which the workflow itself is changed (`operator/root.md` > Changing this
+workflow). A run started in a slot works there and creates no other.
 
 ## Release status
 
