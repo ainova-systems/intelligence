@@ -19,22 +19,55 @@
     "approved": "ai:approved",
     "admitted": "owner:admitted"
   },
-  "allowedAuthors": ["OWNER", "MEMBER"],
-  "slots": ["w1", "w2"],
-  "issues": { "source": "Issues" },
+  "allowedAuthors": [
+    "OWNER",
+    "MEMBER"
+  ],
+  "slots": [
+    "w1",
+    "w2"
+  ],
+  "issues": {
+    "source": "Issues"
+  },
   "issueGate": {
-    "roles": ["admin", "maintain"],
+    "roles": [
+      "admin",
+      "maintain"
+    ],
     "screen": {
       "command": "node operator/screen-model.mjs",
-      "models": ["typesafe/jev-1.16", "google/gemini-decision-2"],
-      "thresholds": { "flag": 0.3, "reject": 0.7 },
+      "models": [
+        "typesafe/jev-1.16",
+        "google/gemini-decision-2"
+      ],
+      "thresholds": {
+        "flag": 0.3,
+        "reject": 0.7
+      },
       "dailyLimit": 50,
       "checks": "screen-checks.json"
     },
-    "assess": "operator-judge-issue"
+    "assess": "operator-judge-issue",
+    "labels": {
+      "screened": "operator:screened",
+      "flagged": "operator:flagged",
+      "rejected": "operator:rejected"
+    }
   },
-  "ciWorkflows": ["CI"],
+  "productReview": {
+    "aspects": [
+      "architecture",
+      "user-experience",
+      "compatibility"
+    ]
+  },
+  "ciWorkflows": [
+    "CI"
+  ],
   "questionMarker": "operator:question",
-  "pipelineMarkers": ["<!-- operator:"],
+  "pipelineMarkers": [
+    "<!-- operator:"
+  ],
   "workflow": "development"
 }

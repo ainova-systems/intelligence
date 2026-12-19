@@ -1,26 +1,114 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["head", "verdict", "route", "owner_question", "findings", "report"],
+  "required": [
+    "head",
+    "verdict",
+    "route",
+    "owner_question",
+    "aspects",
+    "findings",
+    "report"
+  ],
   "properties": {
-    "head": { "type": "string" },
-    "verdict": { "type": "string", "enum": ["APPROVE", "RETURN"] },
-    "route": { "type": "string", "enum": ["none", "development", "plan", "owner"] },
-    "owner_question": { "type": "string", "maxLength": 1500 },
+    "head": {
+      "type": "string"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "APPROVE",
+        "RETURN"
+      ]
+    },
+    "route": {
+      "type": "string",
+      "enum": [
+        "none",
+        "development",
+        "plan",
+        "owner"
+      ]
+    },
+    "owner_question": {
+      "type": "string",
+      "maxLength": 1500
+    },
+    "aspects": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "verdict",
+          "note"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "user-experience",
+              "compatibility"
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      }
+    },
     "findings": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["aspect", "severity", "file", "summary"],
+        "required": [
+          "aspect",
+          "severity",
+          "file",
+          "summary"
+        ],
         "properties": {
-          "aspect": { "type": "string", "enum": ["architecture", "ux", "compatibility"] },
-          "severity": { "type": "string", "enum": ["blocker", "major", "minor"] },
-          "file": { "type": "string" },
-          "summary": { "type": "string", "maxLength": 800 }
+          "aspect": {
+            "type": "string",
+            "enum": [
+              "architecture",
+              "user-experience",
+              "compatibility"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "blocker",
+              "major",
+              "minor"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 800
+          }
         }
       }
     },
-    "report": { "type": "string" }
+    "report": {
+      "type": "string"
+    }
   }
 }
