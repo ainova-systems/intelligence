@@ -20,7 +20,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  answers, fingerprint, heldDecision, listOf, ownerInput, profileValues, roleOf, route, slotOf, staleClaim, urlNumber,
+  answers, fingerprint, heldDecision, listOf, otherJobs, ownerInput, profileValues, roleOf, route, slotOf, staleClaim, urlNumber,
 } from './lib/discovery.mjs';
 
 if (process.argv.includes('--describe')) {
@@ -70,7 +70,7 @@ function operatorCli(args) {
 
 /** The runtime's queued and running jobs, open waits and claims records. */
 function runtimeState() {
-  const jobs = ['queued', 'running'].flatMap((status) => JSON.parse(operatorCli(['jobs', '--status', status, '--json'])));
+  const jobs = otherJobs(['queued', 'running'].flatMap((status) => JSON.parse(operatorCli(['jobs', '--status', status, '--json']))), process.env.OPERATOR_RUN_ID);
   const waits = JSON.parse(operatorCli(['waits', '--json'])).filter((wait) => (wait.status ?? 'open') === 'open');
   const claims = new Map(JSON.parse(operatorCli(['state', 'list', 'claims'])).map((item) => [item.key, item.value ?? {}]));
   return { jobs, waits, claims };

@@ -220,6 +220,16 @@ export function answers(waits, notesOf, config) {
 }
 
 /** A short, stable fingerprint of what an intake selection depends on. */
+/**
+ * The runtime's jobs other than the one running this discovery. A run that reads discovery from inside
+ * its own job (intake checking the queue) finds that job queued or running; counting it would make the
+ * run wait on itself. `runId` is the runtime's OPERATOR_RUN_ID, `<job id>-a<attempt>`.
+ */
+export function otherJobs(jobs, runId) {
+  const own = runId ? String(runId).replace(/-a\d+$/, '') : '';
+  return own ? jobs.filter((job) => job.id !== own) : jobs;
+}
+
 export function fingerprint(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 12);
 }
