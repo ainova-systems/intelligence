@@ -246,6 +246,205 @@ cp "$M4F" "$OUT/m4-field.once"
 qmap_delete_field "$M4F" packages "@acme/one" url
 chk diff "$OUT/m4-field.once" "$M4F"
 
+echo "== registries_add: placement, trust order, idempotence =="
+# The gap below the last entry belongs to what follows the list, so every
+# placement is asserted on the full file.
+# A blank line before the next key stays between the list and that key.
+MR_BLANK="$OUT/registries-blank.yaml"
+cat > "$MR_BLANK" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+cat > "$OUT/registries-blank.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+  - "https://h/new.git"
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+registries_add "$MR_BLANK" "https://h/new.git"
+chk diff "$OUT/registries-blank.expect" "$MR_BLANK"
+chk eq "$(registries_list "$MR_BLANK" | tr '\n' ',')" "https://h/a.git,https://h/new.git,"
+cp "$MR_BLANK" "$OUT/registries-blank.once"
+registries_add "$MR_BLANK" "https://h/new.git"
+chk diff "$OUT/registries-blank.once" "$MR_BLANK"
+
+# A comment that introduces the next key stays with it.
+MR_COMMENT="$OUT/registries-comment.yaml"
+cat > "$MR_COMMENT" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+
+# Packages this project installs.
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+cat > "$OUT/registries-comment.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+  - "https://h/new.git"
+
+# Packages this project installs.
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+registries_add "$MR_COMMENT" "https://h/new.git"
+chk diff "$OUT/registries-comment.expect" "$MR_COMMENT"
+
+# So does a comment directly under the last entry.
+MR_ADJACENT="$OUT/registries-adjacent.yaml"
+cat > "$MR_ADJACENT" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+# Packages this project installs.
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+cat > "$OUT/registries-adjacent.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+  - "https://h/new.git"
+# Packages this project installs.
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+registries_add "$MR_ADJACENT" "https://h/new.git"
+chk diff "$OUT/registries-adjacent.expect" "$MR_ADJACENT"
+
+# The list as the last block: the blank lines that end the file survive.
+MR_EOF="$OUT/registries-eof.yaml"
+cat > "$MR_EOF" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+
+
+EOF
+cat > "$OUT/registries-eof.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+  - "https://h/new.git"
+
+
+EOF
+registries_add "$MR_EOF" "https://h/new.git"
+chk diff "$OUT/registries-eof.expect" "$MR_EOF"
+
+# A gap between two entries stays where it is, and an indented comment stays
+# attached to the entry above it.
+MR_BETWEEN="$OUT/registries-between.yaml"
+cat > "$MR_BETWEEN" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+
+# Second choice.
+  - "https://h/b.git"
+  # mirror of a.git
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+cat > "$OUT/registries-between.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/a.git"
+
+# Second choice.
+  - "https://h/b.git"
+  # mirror of a.git
+  - "https://h/new.git"
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+registries_add "$MR_BETWEEN" "https://h/new.git"
+chk diff "$OUT/registries-between.expect" "$MR_BETWEEN"
+chk eq "$(registries_list "$MR_BETWEEN" | tr '\n' ',')" "https://h/a.git,https://h/b.git,https://h/new.git,"
+cp "$MR_BETWEEN" "$OUT/registries-between.once"
+registries_add "$MR_BETWEEN" "https://h/new.git"
+chk diff "$OUT/registries-between.once" "$MR_BETWEEN"
+
+# A declared but empty block takes the entry directly under its header.
+MR_EMPTY="$OUT/registries-empty.yaml"
+cat > "$MR_EMPTY" <<'EOF'
+project:
+  name: unit
+
+registries:
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+cat > "$OUT/registries-empty.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/new.git"
+
+packages:
+  "@acme/one":
+    version: "^1.0.0"
+EOF
+registries_add "$MR_EMPTY" "https://h/new.git"
+chk diff "$OUT/registries-empty.expect" "$MR_EMPTY"
+
+# An absent block is created whole.
+MR_ABSENT="$OUT/registries-absent.yaml"
+printf 'project:\n  name: unit\n' > "$MR_ABSENT"
+cat > "$OUT/registries-absent.expect" <<'EOF'
+project:
+  name: unit
+
+registries:
+  - "https://h/new.git"
+EOF
+registries_add "$MR_ABSENT" "https://h/new.git"
+chk diff "$OUT/registries-absent.expect" "$MR_ABSENT"
+
 echo "== sources_remove_entry =="
 M5="$OUT/m5.yaml"
 cat > "$M5" <<'EOF'
