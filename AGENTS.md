@@ -379,7 +379,7 @@ auto-detect what is absent. The Operator keys are the operator-development pack'
 - spec_archive: none
 - spec_grouping: year-quarter
 - spec_folder: date-id
-- spec_min_level: none
+- spec_min_level: file
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions

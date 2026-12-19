@@ -1,37 +1,43 @@
-## Summary
+<!-- Sections follow the core pack's pull request format (git-open-pr). Fill every
+     section and replace every comment; write "None" where one does not apply. -->
 
-<!-- What observable behavior or documentation changes, and why? -->
+## Why
+<!-- A reader who never saw the task must agree the change is needed. No solution here. -->
+- **Who and where:**
+- **What triggered it:**
+- **Why it must change:**
 
-## Type of change
+## Sources
+<!-- One line per issue or record this change answers ("partly" when it does), including
+     its plan record under changes/. -->
+None
 
-- [ ] CLI lifecycle or package behavior
-- [ ] Sync engine or adapter
-- [ ] Rule, agent, or skill content
-- [ ] Documentation
-- [ ] Refactor with no behavior change
+## Impact
+<!-- What a person using the CLI, the sync engine or @ainova-systems/sync notices,
+     in one to three sentences. Nothing visible: "No user-visible change.", then who notices. -->
 
-## Public CLI check
+## Changes
+<!-- One row per thing that behaves differently, most visible first: the command,
+     engine step or content in the reader's words, not a file list. -->
+| Target | Before | After |
+|---|---|---|
+|  |  |  |
 
-- [ ] Uses only the established groups: `init`, `sync`, `update`, `upgrade`, `package`, `source`, `adapter`, `status`, `registry`
-- [ ] Keeps preview/apply behavior explicit for planned writes
-- [ ] Leaves the project's versions to `intelligence update` when project schema/content can change
-- [ ] Keeps fresh-clone package restoration behind `intelligence sync`
+## Manual Verification
+<!-- Steps that validate the result, each with its starting state and an expected
+     result the change cannot falsify. Changes that need a branch or commit use a throwaway repository. -->
+-
 
-## Verification
+## Automated Gates
+<!-- One line per test file or suite: what it asserts and the command that runs it
+     (bash cli/tests/verify.sh runs every gate). -->
+-
 
-- [ ] `bash cli/tests/verify.sh` reports `verify ok` and skipped nothing this change needed
-- [ ] `intelligence status --check` succeeds in the relevant fixture/project
-- [ ] A second `intelligence sync` produces no unexpected diff
-- [ ] Adapter changes were checked against the real tool format and preserve hand-authored sibling files
-- [ ] User-facing docs and examples use the current public command groups
+## Release
+<!-- The engine/VERSION version this lands in and its one-line CHANGELOG entry, or "None"
+     when nothing shipped changes. A new version moves every lockstep file (release.md). -->
+None
 
-## Versioned artifacts
-
-- [ ] The PR records its change under one concrete `CHANGELOG.md` version; there is no `[Unreleased]` section or duplicated release date
-- [ ] The current `engine/VERSION` release state was checked: append while pending, or select the next SemVer after publication
-- [ ] If a new version was selected, every example's `schema_version` and exact `@ainova-systems/sync` pin changed with it
-- [ ] No stable release is implied or published without owner approval
-
-## Notes for reviewers
-
-<!-- Edge cases, security boundaries, design tradeoffs, or related work. -->
+## Deployment notes
+<!-- Migrations, env or secret changes, follow-ups. "None" if not applicable. -->
+None

@@ -80,7 +80,7 @@ The subject of a pull request is `pr-<n>`, of a gate judgement `issue-<n>`, of i
 | `screen` | the pack's `issue-gate.mjs screen`, with `operator/screen-model.mjs` asking each model | script |
 | `assess`, `assess-verdict` | `operator-judge-issue`, then `issue-gate.mjs assess-verdict` posts it | Codex, read-only; script |
 | `intake` | `operator-intake`: opens the issue's pull request on `<prefix><slot>-<slug>` in a free slot | Claude, in the slot's tab |
-| `plan` | `operator-plan`: the plan through `spec-plan` - in the pull request body's `## Plan` for a small issue, with no record, a spec record in `changes/<yyyy>/Q<n>/` for a complex one - and the verification steps | Claude, in the slot's tab |
+| `plan` | `operator-plan`: the plan through `spec-plan` - a single-file record in `changes/<yyyy>/Q<n>/` for a small issue, a spec folder there for a complex one; never in the pull request body - and the verification steps | Claude, in the slot's tab |
 | `plan-review`, `plan-review-verdict` | `operator-judge-plan`, posted by `operator-plan-review`: `APPROVE` to Development, `REVISE` back to plan (two rounds), `OWNER` to the owner | Codex, read-only; Claude, headless |
 | `implement` | `operator-implement`: `spec-execute` or one subagent to the plan, commits through `git-commit-push`, two rounds | Claude, in the slot's tab |
 | `review`, `review-verdict` | `git-review-pr` as `dev-code-reviewer`, posted by `operator-review` (`ai:reviewed`) | Codex, read-only; Claude, headless |
