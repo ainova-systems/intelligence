@@ -151,3 +151,18 @@ test('discovery run inside a job does not wait on that job', () => {
   assert.deepEqual(otherJobs(jobs, undefined), jobs);
   assert.deepEqual(otherJobs(jobs, 'jzzz-a1'), jobs);
 });
+
+test('a pull request no longer open ends the work the runtime keeps for it, in the shapes discovery reads', () => {
+  const tabs = [
+    { workflow: 'development', subject: 'pr-100', operation: 'verify', member: 'w2' },
+    { workflow: 'development', subject: 'pr-99', operation: 'plan', member: 'w1' },
+    { workflow: 'issues', subject: 'issue-62', operation: 'plan', member: 'w1' },
+    { workflow: 'development', subject: 'queue', operation: 'intake', member: 'w1' },
+  ];
+  const waits = [{ subject: 'pr-98', key: 'q:1' }];
+  const claims = ['pr-99', 'pr-97'];
+  const open = [{ number: 99 }, { number: 102 }];
+  assert.deepEqual(contract.endedSubjects({ slotHolds: [], waits, tabs, claims }, open), ['pr-97', 'pr-98', 'pr-100']);
+  assert.deepEqual(contract.endedSubjects({ waits: [], tabs: [], claims: [] }, open), []);
+  assert.throws(() => contract.endedSubjects({ tabs }, undefined));
+});

@@ -34,7 +34,7 @@ const CONTRACT = join(PACKAGES, '@ainova-systems', 'operator-development', 'skil
 const load = (path) => import(pathToFileURL(path).href);
 
 const forgeLib = await load(join(CONTRACT, 'forge-github.mjs'));
-const { digestExclusions, issueCandidates, issueCleanup, issueGateRequests } = await load(join(CONTRACT, 'discovery-contract.mjs'));
+const { digestExclusions, endedSubjects, issueCandidates, issueCleanup, issueGateRequests } = await load(join(CONTRACT, 'discovery-contract.mjs'));
 const { admitQueueRequests } = await load(join(CONTRACT, 'queue-items.mjs'));
 const { heldCommentFor, HELD_CLAIM_MINUTES } = await load(join(CONTRACT, 'held-claim.mjs'));
 const { digests, qaEntries, matchedQaLines } = await load(join(PACKAGES, '@ainova-systems', 'core', 'skills', 'git-verify-pr', 'scripts', 'digest.mjs'));
@@ -68,15 +68,18 @@ function operatorCli(args) {
   return execFileSync('operator', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, shell: process.platform === 'win32' });
 }
 
-/** The runtime's queued and running jobs, open waits and claims records. */
+/** The runtime's queued and running jobs, open waits, kept tabs and claims records. */
 function runtimeState() {
   const jobs = otherJobs(['queued', 'running'].flatMap((status) => JSON.parse(operatorCli(['jobs', '--status', status, '--json']))), process.env.OPERATOR_RUN_ID);
   const waits = JSON.parse(operatorCli(['waits', '--json'])).filter((wait) => (wait.status ?? 'open') === 'open');
   const claims = new Map(JSON.parse(operatorCli(['state', 'list', 'claims'])).map((item) => [item.key, item.value ?? {}]));
-  return { jobs, waits, claims };
+  // A failed tabs read ends nothing this pass and stops nothing else (discovery-contract.md > Ended work).
+  let tabs = null;
+  try { tabs = JSON.parse(operatorCli(['tabs', '--json'])); } catch { tabs = null; }
+  return { jobs, waits, tabs, claims };
 }
 
-const NOTHING = { jobs: [], waits: [], claims: new Map() };
+const NOTHING = { jobs: [], waits: [], tabs: [], claims: new Map() };
 
 /** What discovery reads about one open pull request. */
 function readPr(pr, { needThreads = true } = {}) {
@@ -176,7 +179,7 @@ const STANDALONE_SKILL = {
 };
 
 /** One discovery pass: every request, every skip, and the writes it made or would make. */
-function pass({ standalone = false } = {}) {
+function pass({ standalone = false, slotHolds = [] } = {}) {
   const state = standalone ? NOTHING : runtimeState();
   const open = forgeLib.listPrs();
   const prs = open.map((pr) => readPr(pr));
@@ -236,7 +239,24 @@ function pass({ standalone = false } = {}) {
       lines.push(standalone ? 'queue: /operator-intake' : `queue: intake in ${free[0]} (${candidates.map((issue) => `#${issue.number}`).join(', ') || 'cleanup'})`);
     }
   }
-  return { next: admitQueueRequests(next, config), lines };
+  // Work the runtime still keeps for a pull request that is no longer open ends, so its tabs close and its
+  // waits end (operator-contract > discovery-contract.md > Ended work). By hand nothing ends.
+  const ended = endedWork(state, open, { standalone, slotHolds });
+  if (ended.length) lines.push(`ended: ${ended.join(', ')}`);
+  return { next: admitQueueRequests(next, config), lines, ended };
+}
+
+/** The pull requests no longer open whose work the runtime still keeps; by hand, none. */
+export function endedWork(state, open, { standalone = false, slotHolds = [] } = {}) {
+  if (standalone || !Array.isArray(state.tabs)) return [];
+  return endedSubjects({ slotHolds, waits: state.waits, tabs: state.tabs, claims: [...state.claims.keys()] }, open);
+}
+
+/** The runtime result of one pass: ended work is named in endSubjects and counts as done. */
+export function passResult({ next, lines, ended = [] }) {
+  const counts = [...new Set(next.map((r) => r.operation))].map((op) => `${next.filter((r) => r.operation === op).length} ${op}`);
+  if (ended.length) counts.push(`${ended.length} ended`);
+  return { status: next.length || ended.length ? 'done' : 'noop', message: counts.join(', ') || 'nothing to start', evidence: lines, next, ...(ended.length ? { endSubjects: ended } : {}) };
 }
 
 function argument(flag) {
@@ -273,11 +293,10 @@ function main() {
   if (inputFor !== null) { process.stdout.write(`${JSON.stringify(ownerInput(forgeLib.notes(inputFor, forgeLib.gh, config), config))}\n`); return; }
   if (!process.env.OPERATOR_INPUT) throw new Error('usage: discover.mjs [--standalone | --request <n> | --steps-digest <n> | --body-digest <n> [--body <path>] | --owner-input <n>], or under the runtime');
 
-  JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
+  const input = JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
   let result;
   try {
-    const { next, lines } = pass();
-    result = { status: next.length ? 'done' : 'noop', message: [...new Set(next.map((r) => r.operation))].map((op) => `${next.filter((r) => r.operation === op).length} ${op}`).join(', ') || 'nothing to start', evidence: lines, next };
+    result = passResult(pass({ slotHolds: Array.isArray(input.slotHolds) ? input.slotHolds : [] }));
   } catch (error) {
     result = { status: 'failed', failure: { reason: String(error?.stderr || error?.message || error).split('\n')[0].slice(0, 500), retryable: true } };
   }
