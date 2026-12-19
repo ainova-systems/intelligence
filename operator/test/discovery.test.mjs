@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  answers, heldDecision, isOwnerInput, ownerInput, profileValues, roleOf, route, sameHead, slotOf, staleClaim, stageReport,
+  answers, heldDecision, otherJobs, isOwnerInput, ownerInput, profileValues, roleOf, route, sameHead, slotOf, staleClaim, stageReport,
 } from '../lib/discovery.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -142,4 +142,12 @@ test('profile values are read without their comments', () => {
 test('the issue gate asks for the stage each open, untaken issue stands at', () => {
   const issues = [{ number: 5, gate: { step: 'screen', digest: 'd5' }, closingPrs: [] }, { number: 6, gate: { step: 'admitted', digest: 'd6' }, closingPrs: [] }];
   assert.deepEqual(contract.issueGateRequests(issues, [], config).map((r) => r.key), ['screen:5:d5']);
+});
+
+test('discovery run inside a job does not wait on that job', () => {
+  const jobs = [{ id: 'jabc', subject: 'queue' }, { id: 'jdef', subject: 'pr-7' }];
+  assert.deepEqual(otherJobs(jobs, 'jabc-a1').map((job) => job.id), ['jdef']);
+  assert.deepEqual(otherJobs(jobs, 'jabc-a12').map((job) => job.id), ['jdef']);
+  assert.deepEqual(otherJobs(jobs, undefined), jobs);
+  assert.deepEqual(otherJobs(jobs, 'jzzz-a1'), jobs);
 });
