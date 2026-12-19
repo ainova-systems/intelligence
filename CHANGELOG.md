@@ -4,6 +4,15 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.6]
+
+### Fixed
+
+- The Claude Code plugin asks for `intelligence upgrade` once a session when the CLI on `PATH` has no `sync --check`, instead of showing `Intelligence check failed`, and starts no sync with that CLI.
+- The Claude Code plugin cancels a waiting retry once a check has a verdict, leaves a project lock that stays held to the regular five-minute check, and starts the retry pauses again after a sync.
+- The Claude Code plugin no longer redraws for its spinner where it draws no line above the prompt, such as the VS Code extension.
+- A command that waits for the project lock starts one process for each look at it instead of three.
+
 ## [0.30.5]
 
 ### Fixed

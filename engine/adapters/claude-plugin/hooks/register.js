@@ -21,8 +21,8 @@ const CHECK_TIMEOUT_MS = 290000
 // first waits for any check holding the project lock (decision 0022).
 const SYNC_TIMEOUT_MS = 600000
 // Another command holding the project lock is asked again this soon, then
-// after doubling pauses up to the regular interval, so a lock that stays held
-// costs a few processes, not one every 15 seconds.
+// after doubling pauses until the next one would reach the regular interval:
+// from there the regular check, which never stops, asks alone.
 const RETRY_MS = 15000
 // The spinner Claude Code draws while it works.
 const FRAMES = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢']
@@ -34,11 +34,16 @@ const LOCK_REFUSAL = /another intelligence sync is (running|starting)/
 // usual, and a refusal for a newer major.
 const CLI_BEHIND_WARNING = /newer than this CLI's engine/
 const CLI_BEHIND_REFUSAL = /IS_STATUS=ahead-of-engine/
+// A CLI released before `sync --check` rejects the option on stderr. It does
+// not know the plugin either, so a sync by it would remove this file.
+const CHECK_UNKNOWN = /unknown option '--check'/
+const SYNC_REFUSED = 'Intelligence sync not run'
 const UPGRADE_HINT = 'This project needs a newer Intelligence CLI to sync: intelligence upgrade'
 
 // What the last check found. `status` is one of unknown (no verdict yet), ok,
-// stale, error, missing-cli or old-cli (a newer major refused); `busy` is
-// true while a sync started from here is running.
+// stale, error, missing-cli or old-cli (a newer major refused, or a CLI
+// without `sync --check`); `busy` is true while a sync started from here is
+// running.
 const state = { status: 'unknown', detail: '', checkedAt: null, busy: false }
 // A CLI behind the project is said once a session (decision 0033): when to
 // upgrade is the person's call, and the CLI repeats it on every sync.
@@ -84,9 +89,17 @@ function clock(date) {
   return hh + ':' + mm
 }
 
-function setState(status, detail) {
-  // A verdict ends a run of retries; the next held lock starts at 15 s again.
+// Ends a run of retries: none still waits, and the next held lock starts at
+// the shortest pause again.
+function resetRetry() {
+  if (retry) retry.cancel()
+  retry = null
   retryMs = RETRY_MS
+}
+
+function setState(status, detail) {
+  // A verdict answers what a waiting retry would ask.
+  resetRetry()
   state.status = status
   state.detail = detail || ''
   state.checkedAt = new Date()
@@ -96,11 +109,17 @@ function animating() {
   return state.busy || state.status === 'unknown'
 }
 
+// The spinner's sign before a pending line, only where the spinner turns: an
+// app that draws the line anyway would show a frozen one.
+function sign() {
+  return band ? FRAMES[frame] + ' ' : ''
+}
+
 // The band's line: one short sentence naming the product, with Claude Code's
 // spinner while a check or a sync has not answered yet. The band draws
 // nothing for ok and old-cli.
 function label() {
-  if (state.busy) return FRAMES[frame] + ' Syncing Intelligence…'
+  if (state.busy) return sign() + 'Syncing Intelligence…'
   switch (state.status) {
     case 'stale':
       return 'Intelligence needs a sync'
@@ -109,7 +128,7 @@ function label() {
     case 'error':
       return 'Intelligence check failed'
     default:
-      return FRAMES[frame] + ' Checking Intelligence…'
+      return sign() + 'Checking Intelligence…'
   }
 }
 
@@ -135,9 +154,9 @@ function statusText() {
 }
 
 // Every state change redraws the band above the prompt; the spinner turns only
-// while something is pending.
+// where the band draws, and only while something is pending.
 function show($) {
-  if (animating() && !ticker) {
+  if (band && animating() && !ticker) {
     ticker = $.clock.every(FRAME_MS, () => {
       frame = (frame + 1) % FRAMES.length
       $.ui.invalidate('ui.render')
@@ -157,14 +176,15 @@ function tellBehind($, refused) {
 }
 
 // Ask again soon after a command that held the project lock; the verdict
-// shown meanwhile is the last one, never a guess.
+// shown meanwhile is the last one, never a guess. A pause as long as the
+// regular interval would only be a second regular check.
 function retrySoon($) {
-  if (retry) return
+  if (retry || retryMs >= CHECK_EVERY_MS) return
   retry = $.clock.after(retryMs, () => {
     retry = null
     check($)
   })
-  retryMs = Math.min(retryMs * 2, CHECK_EVERY_MS)
+  retryMs *= 2
 }
 
 async function check($) {
@@ -197,8 +217,9 @@ async function runCheck($) {
   const parsed = parseStatus(result.stdout)
   const output = (result.stderr || '') + ' ' + (result.stdout || '')
   // A newer minor or patch leaves the CLI's verdict standing, as the CLI
-  // itself does; only a newer major leaves no verdict and no sync to offer.
-  const refused = CLI_BEHIND_REFUSAL.test(output)
+  // itself does; a newer major, or a CLI without `sync --check`, leaves no
+  // verdict and no sync to offer.
+  const refused = CLI_BEHIND_REFUSAL.test(output) || CHECK_UNKNOWN.test(result.stderr || '')
   if (refused || CLI_BEHIND_WARNING.test(output)) tellBehind($, refused)
   if (refused) setState('old-cli', reasonLine(result.stderr))
   // Exit 0 is up to date and 2 is `out-of-date`, the only verdicts sync
@@ -230,10 +251,9 @@ async function lockHeld($, root) {
 
 async function runSync($) {
   if (state.busy) return
-  if (state.status === 'old-cli') {
-    $.ui.toast(UPGRADE_HINT)
-    return 'Intelligence sync not run'
-  }
+  // No notice of its own: the check that found the CLI too old has given the
+  // session's one (decision 0033), and the reply names the upgrade.
+  if (state.status === 'old-cli') return SYNC_REFUSED
   state.busy = true
   show($)
   let outcome
@@ -243,6 +263,12 @@ async function runSync($) {
     // wait for it too, but waiting here keeps its late answer from landing
     // after the sync's own.
     if (pendingCheck) await pendingCheck
+    // Only now is a check that was pending at the start known to refuse.
+    if (state.status === 'old-cli') {
+      state.busy = false
+      show($)
+      return SYNC_REFUSED
+    }
     cwd = await $.session.root()
     const result = await $.process.run(['intelligence', 'sync', '--compact'], { cwd, timeoutMs: SYNC_TIMEOUT_MS })
     if (result.exitCode === 0) {
@@ -269,6 +295,8 @@ async function runSync($) {
   state.busy = false
   show($)
   $.ui.toast(outcome)
+  // Pauses grown before the sync say nothing about a lock held after it.
+  resetRetry()
   await check($)
   return outcome
 }
@@ -281,8 +309,8 @@ export function register(on) {
     } catch {
       band = true
     }
-    // The label shows at once, turning, while a cold first check can take
-    // minutes.
+    // The label shows at once, turning where the band draws, while a cold
+    // first check can take minutes.
     show($)
     // Neither the first check nor the timer is awaited: the session must
     // never wait on the CLI.

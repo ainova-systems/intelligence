@@ -289,6 +289,80 @@ check test ! -e "$LOCK"
 run --force
 check test "$RC" -eq 0
 
+# start_waiting_sync <name> — start a sync and return once it says that it waits
+# for the check that holds the lock.
+start_waiting_sync() {
+    local waited=0
+    (cd "$PROJECT" && bash "$CLI" sync --force > "$TMP/$1.out" 2>&1) &
+    waiter=$!
+    until grep -q 'waiting for intelligence sync --check' "$TMP/$1.out" 2>/dev/null || ! kill -0 "$waiter" 2>/dev/null || [ "$waited" -ge 600 ]; do
+        waited=$((waited + 1))
+        sleep 0.1
+    done
+    OUTPUT="$(cat "$TMP/$1.out")"
+    check has 'waiting for intelligence sync --check'
+}
+
+echo '== a waiting command starts no mkdir while the lock stands =='
+# A process start costs tens of milliseconds on Git Bash, and a wait can last
+# minutes. A logging mkdir counts the starts instead of timing them.
+mkdir "$TMP/instrumentation"
+export PATH="$TMP/instrumentation:$PATH"
+{
+    printf '#!/bin/bash\nLOG=%q\nREAL=%q\n' "$TMP/mkdirs" "$(command -v mkdir)"
+    cat <<'WRAPPER'
+printf '%s\n' "$@" >> "$LOG"
+exec "$REAL" "$@"
+WRAPPER
+} > "$TMP/mkdir-logger"
+chmod +x "$TMP/mkdir-logger"
+log_mkdirs() { : > "$TMP/mkdirs"; cp "$TMP/mkdir-logger" "$TMP/instrumentation/mkdir"; }
+unlog_mkdirs() { rm -f "$TMP/instrumentation/mkdir"; }
+lock_mkdirs() { grep -c '/\.intelligence/sync\.lock$' "$1" || true; }
+hold_lock check
+log_mkdirs
+start_waiting_sync polled
+sleep 3
+cp "$TMP/mkdirs" "$TMP/mkdirs-held"
+release_lock
+RC=0
+wait "$waiter" || RC=$?
+unlog_mkdirs
+OUTPUT="$(cat "$TMP/polled.out")"
+check test "$RC" -eq 0
+check test "$(lock_mkdirs "$TMP/mkdirs-held")" -eq 0
+# The released lock is still taken with mkdir, and the log saw it.
+check test "$(lock_mkdirs "$TMP/mkdirs")" -eq 1
+check test ! -e "$LOCK"
+
+echo '== a live holder is asked without a subshell =='
+RC=0
+OUTPUT="$(ASKED="$TMP/asked" bash -c '
+    set -euo pipefail
+    source "$1"
+    kill() { printf "%s\n" "$BASH_SUBSHELL" >> "$ASKED"; builtin kill "$@"; }
+    IS_LOCK_PID="$$" IS_LOCK_PGID=""
+    if sync_lock_holder_gone; then exit 1; fi
+' _ "$TMP/runtime/cli/lib/sync-lock.sh" 2>&1)" || RC=$?
+check test "$RC" -eq 0
+check test "$(cat "$TMP/asked")" = 0
+
+echo '== a holder that dies during the wait is still taken over =='
+sleep 300 &
+holder=$!
+hold_lock check
+printf '%s %s %s %s %s\n' "$holder" "${HOSTNAME:-unknown}" "$(date +%s)" - "token" > "$LOCK/owner"
+start_waiting_sync orphaned
+check test -f "$LOCK/owner"
+kill "$holder"
+wait "$holder" 2>/dev/null || true
+RC=0
+wait "$waiter" || RC=$?
+OUTPUT="$(cat "$TMP/orphaned.out")"
+check test "$RC" -eq 0
+check test ! -e "$LOCK"
+check test ! -e "$LOCK.takeover"
+
 echo '== each ownerless moment gets its own grace, however long the wait =='
 # A lock seen without an owner, then held by a check, then without an owner
 # again as that check is released: the second moment is not the first one
