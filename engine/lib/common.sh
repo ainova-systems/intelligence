@@ -2131,11 +2131,14 @@ normalize_path() {
 
 # normalize_path_var <path> — fork-free form: sets IS_NORM_PATH instead of
 # printing, so hot validation loops avoid a command-substitution subshell.
+# Components are split by parameter expansion, never by `read`: a line-oriented
+# read stops at the first newline, and a link target or file name may carry one
+# anywhere, trailing included.
 normalize_path_var() {
-    local path="$1" p out=""
-    local -a parts
-    IFS='/' read -r -a parts <<< "$path"
-    for p in "${parts[@]+"${parts[@]}"}"; do
+    local rest="$1/" p out=""
+    while [ -n "$rest" ]; do
+        p="${rest%%/*}"
+        rest="${rest#*/}"
         case "$p" in
             ""|".") ;;
             "..")   out="${out%/*}" ;;
@@ -2143,6 +2146,22 @@ normalize_path_var() {
         esac
     done
     IS_NORM_PATH="${out:-/}"
+}
+
+# read_exact_output_var <file> — the exact answer of one `readlink` or `pwd -P`
+# whose output went to <file>, followed by a NUL its caller appended only after
+# that reader succeeded: `readlink -- "$p" > f && printf '\0' >> f`. Command
+# substitution drops every trailing newline, and a link target or physical path
+# may end in some, so the read must reach the NUL and the text must end in the
+# one newline the reader prints, which is removed. Anything else is a read cut
+# short and returns 1. Builtins only. Sets IS_EXACT_OUTPUT.
+read_exact_output_var() {
+    IS_EXACT_OUTPUT=""
+    IFS= read -r -d '' IS_EXACT_OUTPUT < "$1" || return 1
+    case "$IS_EXACT_OUTPUT" in
+        *$'\n') IS_EXACT_OUTPUT="${IS_EXACT_OUTPUT%$'\n'}" ;;
+        *) return 1 ;;
+    esac
 }
 
 # Refuse to operate on output paths that could clobber content.

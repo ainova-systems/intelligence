@@ -734,7 +734,11 @@ sync_check_render() (
         fi
         find "$staging/project" -type l -print0 > "$staging/links" || rc=1
         while IFS= read -r -d '' link; do
-            target_link="$(readlink "$link")" || { rc=1; break; }
+            # Every byte of a target is kept, trailing newlines included.
+            readlink -- "$link" > "$staging/target" || { rc=1; break; }
+            printf '\0' >> "$staging/target" || { rc=1; break; }
+            read_exact_output_var "$staging/target" || { rc=1; break; }
+            target_link="$IS_EXACT_OUTPUT"
             # Output links need no relocation: comparison never follows them.
             # Internal absolute links still move with their copied project;
             # one into a part of the project the copy does not hold keeps
