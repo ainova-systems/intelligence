@@ -9,6 +9,7 @@ Legacy Intelligence Sync history remains in its [archive](https://github.com/ain
 ### Fixed
 
 - `sync --check` reports a generated link whose target differs only by trailing newlines, and keeps such link targets exact while it renders.
+- `registry add` writes the new registry directly under the last one in `registries:`, above the blank lines and comments that follow the list.
 
 ## [0.30.4]
 
