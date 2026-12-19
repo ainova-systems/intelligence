@@ -21,6 +21,8 @@ Tasks are the open issues of `ainova-systems/intelligence`. No label is needed: 
   waits. A `reject` of an outside author's text is final for that text.
 - Only comments of the owner and members (`operator/config.json` `allowedAuthors`) count; anyone
   else's comment is never a requirement.
+- Comment trust goes by author association, not by the admin and maintain roles the issue gate
+  uses: the pack has no role-based form for comments, so a member without either role is trusted too.
 
 `ROADMAP.md` is read by no discovery; a roadmap batch is a `dev-run-roadmap` run someone starts.
 
@@ -104,13 +106,17 @@ A run that ended `ai:manual` or `ai:failed` goes on after an owner comment below
 code is tested by `node --test operator/test/*.test.mjs` against the pack's contract cases, which
 `verify.sh tests` runs with the pack scripts `intelligence.lock` pins.
 
+A pull request made by hand needs `ai:approved` too: run `/dev-review-product <n>`, then post its
+report and set the label as `operator-product-review` > Run by hand says, while the report names
+the current head.
+
 ## Decisions the person made
 
 The owner's decisions behind this workflow are decision records, read there rather than restated:
 `decisions/0036-deliver-issues-through-the-operator-workflow.md` (issues as the queue, the
 decision-model screen, the slots) and `decisions/0038-run-the-operator-workflow-on-the-operator-packs.md`
-(the packs' phase skills, trust, plans and records, merge on accept, product review). Still open from
-0036: run agents in Docker `sbx` sandboxes, for every Operator repository.
+(the packs' phase skills, trust, plans and records, merge on accept, product review). An idea not yet
+decided: run agents in Docker `sbx` sandboxes, for every Operator repository.
 
 ## Changing this workflow
 

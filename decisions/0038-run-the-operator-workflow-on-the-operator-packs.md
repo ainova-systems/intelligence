@@ -30,8 +30,7 @@ product review skill and `operator/root.md`. The owner's choices:
 3. **The queue stays GitHub issues; records go to `changes/`.** There is no `todo/` folder. A new
    record is written on the pull request's branch straight to `changes/<yyyy>/Q<n>/`
    (`spec_grouping: year-quarter`, `spec_folder: date-id`, named `<yyMMdd>-<issue>-<slug>`), and is
-   never moved after merge (`spec_archive: none`). `spec_archive_dirs` keeps `docs/specs/`, the
-   earlier records folder, so a record written there is still found; nothing is moved there. Skill names keep `spec-`.
+   never moved after merge (`spec_archive: none`). Skill names keep `spec-`.
 4. **Plans are reviewed before implementation** by the pack's plan review: Codex runs the pack's
    `operator-judge-plan`, with a budget of two revisions. The criteria of the former
    `operator/checks/plan-review.md` are the pack skill's own, so no project skill replaces it.

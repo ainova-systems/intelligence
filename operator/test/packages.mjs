@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prints the packages folder the Operator workflow's tests import the pack scripts from: the
-// checkout's installed `.intelligence/packages` when it holds them, else a copy of exactly the commits
-// intelligence.lock pins, fetched once into the system's temporary folder - a CI checkout installs no
-// packages. A package that cannot be read or fetched fails the run: the tests never pass unrun.
+// checkout's installed `.intelligence/packages` when its record says they are what intelligence.lock
+// pins, else a copy of exactly the pinned commits, fetched once into a per-user cache - a CI checkout
+// installs no packages, and a stale one would test the old pack. A package that cannot be read or fetched fails the run: the tests never pass unrun.
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -56,15 +56,36 @@ function fetched(lock) {
   }
 }
 
-const installed = join(ROOT, '.intelligence', 'packages');
-if (NEEDED.every((name) => existsSync(join(installed, name)))) {
-  process.stdout.write(`${installed}\n`);
-} else {
+/**
+ * Whether the store's record (`.intelligence/packages/.installed`, one row per package: name, url,
+ * path, resolved, sha, separated by the unit separator) says each needed package holds exactly what
+ * the lock pins. A package without a row, or with a row that differs, is stale (decision 0012).
+ */
+export function installedMatches(recordText, lock) {
+  const rows = {};
+  for (const line of recordText.split(/\r?\n/)) {
+    const [name, url, path, , sha] = line.split('\x1f');
+    if (name) rows[name] = { url, path, sha };
+  }
+  return NEEDED.every((name) => rows[name] && lock[name]
+    && ['url', 'path', 'sha'].every((key) => rows[name][key] === lock[name][key]));
+}
+
+function main() {
   const lock = lockedPackages(readFileSync(join(ROOT, 'intelligence.lock'), 'utf8'));
   const missing = NEEDED.filter((name) => !lock[name]?.url || !lock[name]?.sha || !lock[name]?.path);
   if (missing.length) {
     process.stderr.write(`intelligence.lock pins no ${missing.join(', ')}\n`);
     process.exit(1);
   }
-  process.stdout.write(`${fetched(lock)}\n`);
+  const installed = join(ROOT, '.intelligence', 'packages');
+  const record = join(installed, '.installed');
+  const current = NEEDED.every((name) => existsSync(join(installed, name)))
+    && existsSync(record) && installedMatches(readFileSync(record, 'utf8'), lock);
+  if (!current && existsSync(installed)) {
+    process.stderr.write('.intelligence/packages does not hold what intelligence.lock pins: testing the pinned commits (run intelligence sync to update the checkout)\n');
+  }
+  process.stdout.write(`${current ? installed : fetched(lock)}\n`);
 }
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

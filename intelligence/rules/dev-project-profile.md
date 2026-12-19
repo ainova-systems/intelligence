@@ -69,7 +69,6 @@ auto-detect what is absent. The Operator keys are the operator-development pack'
 ## Documentation
 
 - specs_dir: changes
-- spec_archive_dirs: docs/specs
 - spec_archive: none
 - spec_grouping: year-quarter
 - spec_folder: date-id
