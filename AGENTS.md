@@ -29,6 +29,19 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 | Skill | Description |
 |-------|-------------|
+| operator-answer-questions | Go through what the pipeline waits on the person for - its open questions and stopped runs - one at a time, post each answer where the run reads it, then list the pull requests waiting for the person's accept. Run by hand, one pass per run; with a PR number, only that pull request. |
+| operator-contract | The run contract every operator-* skill follows: input, result, claims, owner labels and questions, comment markers, judging stages, and running by hand. Load it before running any operator-* skill. |
+| operator-finalize-manual | Hand a task the owner started by hand in a manual slot to the runtime: open or reuse its pull request there, bind it to that slot and let the runtime run every phase in it until it merges or closes. Run only by hand; the runtime's own pick is operator-intake. |
+| operator-implement | Run one Development round for a pull request through the project's implementation skill, then hand the pushed head to review in `codeReview`, or a complete, reviewed, green head to `verification`. Runs as the runtime's implement operation, or by hand. |
+| operator-intake | Take the next non-conflicting item from the project's work queue, or a trusted queue issue, into the development pipeline, adopt a pull request handed to the pipeline, or close an owner-rejected or cancelled attempt and maintain its queue item. Runs as the runtime's intake operation, or by hand. |
+| operator-judge-issue | Judge, read-only, whether an issue's request belongs in this product before anyone plans it: fit, concerns, or decline. The default issue gate assessment (operator_config issueGate.assess); posts nothing. |
+| operator-judge-plan | Judge one pull request's plan before implementation, read-only: approve it, return findings the planner can fix, or name the one question only the owner can answer. The default profile plan_review_skill; posts nothing. |
+| operator-merge | Merge one owner-accepted pull request only while its checks, factors and business gates still hold on the accepted head. Runs as the runtime's merge operation, or by hand. |
+| operator-plan | Capture the acceptance criteria and write the implementation plan for one queued pull request, then hand it to the `development` milestone. Runs as the runtime's plan operation, or by hand. |
+| operator-plan-review | Post a finished runtime plan review of one pull request head as its report, then send the PR on to development, back to planning with the findings, or to the owner. Runs as the runtime's plan-review-verdict operation. |
+| operator-product-review | Post a finished runtime product review of one pull request head as its report, write ai:approved when it approves, then send the PR on to verification or back to development, planning or the owner. Runs as the runtime's product-review-verdict operation. |
+| operator-review | Post a finished runtime review of one pull request head as its review report, write ai:reviewed when it passes, then move the PR from `codeReview` to development, or to verification after a clean review of a finished head. Runs as the runtime's review-verdict operation. |
+| operator-verify | Admit the oldest waiting draft to QA, verify its current head and triage owner feedback, then hand the pull request to Human Review or back to Development. Runs as the runtime's verify operation, or by hand. |
 | spec-answer | Resolves a blocked spec's open decisions with the developer, one at a time, records what each answer changed, and corrects an earlier answer on request. Questions owned by someone outside the session stay open. |
 | spec-approve | Records the owner's approval of a reviewed spec: the autonomous queue's entry, or the supervised approval line when the profile asks for one. Under the default supervised setting a plan with no open question is already approved. |
 | spec-audit-docs | Audits documentation claims against the code and classifies each mismatch as drift or violation. Read-only by default. |
@@ -70,6 +83,7 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 | intelligence-update-context | Create, revise, or remove project rules, agents, and skills |
 | intelligence-upgrade | Upgrade Intelligence and installed packages with migration checks |
 | [dev-build-adapter](intelligence/skills/dev-build-adapter/SKILL.md) | Implement and verify built-in or project-owned Intelligence adapters |
+| [dev-review-product](intelligence/skills/dev-review-product/SKILL.md) | Judge one finished pull request head of this repository as product - architecture, CLI user experience, compatibility - read-only, and answer APPROVE or RETURN with a route. The Operator workflow's product_review_skill; posts nothing. |
 | [dev-run-roadmap](intelligence/skills/dev-run-roadmap/SKILL.md) | Implement one roadmap batch through a merge-ready PR |
 | [dev-update-model-defaults](intelligence/skills/dev-update-model-defaults/SKILL.md) | Move tier model defaults to current vendor models |
 
@@ -104,16 +118,22 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 
 A spec makes AI output reviewable: review becomes output-versus-standard instead of reconstructing intent from a diff. Apply it where it pays:
 
-- **Implement directly**: small, clear, single-module, no contract changes.
+- **Implement directly**: small, clear, single-module, no contract changes - unless profile `spec_min_level` asks every change for a record.
 - **Spec first**: multi-module, contract or API change, new feature, migration risk. Intake is `spec-pull` when a tracker item exists or could be made (it carries provenance and drift keys), `spec-create` for a change no tracker item covers; either way `spec-plan` writes the plan before execution.
 - A boundary-crossing change always gets a written contract - every unwritten boundary is an implied contract someone will break.
 - No spec ceremony bigger than the change, and a plan is never proof of correctness - the gates decide.
 
-## One change, two files, one key
+## One change, one key
 
-Both files carry a stable key. The default folder is `NNN-<slug>/` with `NNN-requirements.md` and `NNN-plan.md`. Profile `spec_folder` selects the next free number, `date-id` (key `<yyMMdd>-<item id>`, date alone without an item), or `date-slug` (the entire `<yyMMdd>-<slug>` folder name is the key). For dated keys, `spec_grouping` uses the key date for the year or quarter, even on a later move.
+A spec is a folder of two files or a single file, under one stable key. The default folder is `NNN-<slug>/` with `NNN-requirements.md` and `NNN-plan.md`. Profile `spec_folder` selects the next free number, `date-id` (key `<yyMMdd>-<item id>`, date alone without an item), or `date-slug` (the entire `<yyMMdd>-<slug>` folder name is the key). For dated keys, `spec_grouping` uses the key date for the year or quarter, even on a later move. The recommended naming for every record, file or folder, is `date-id`: `<key>-<slug>`, as in `261219-92-sync-link-newlines` (`261219-sync-link-newlines` without an item); a project keeps the mode it set.
 
-Create under `specs_dir`. Search all active and archived roots first (`spec-validate`). A re-pull updates the same active spec in place. Keep archived, cancelled and superseded records as history. An ambiguous key needs an exact path.
+A single-file record is named as its folder would be, plus `.md`, with the key read from that name by the same `spec_folder` rule, and `spec.mjs promote` turns `<name>.md` into `<name>/`. It holds both files' contents in one document: `source_format: verbatim` frontmatter, the plan sections from `## Requirements` on, then `## Source as captured`, which runs to the end, so a heading inside the captured words is never read as the plan's. It exists only under profile `spec_min_level: file`, for a change below the threshold above; past it, or under `folder`, the spec is a folder.
+
+Under the default `none` a change below the threshold gets no repository record: its plan goes into the pull request body under one `## Plan`, sections one level down, replaced on a rerun with every other section kept, or, with no pull request, back to the caller for direct implementation. `spec.mjs --body` reads that plan like a spec's; it has no approval line and no archive.
+
+`spec-plan` picks the shape and promotes a file to a folder in place. Every law here holds for both shapes; where one names the requirements file or the plan, a single file is both.
+
+Create under `specs_dir`. Search all active and archived roots first (`spec-validate`). A re-pull updates the same active spec in place. Keep archived, cancelled and superseded records as history. An ambiguous key needs an exact path. With profile `spec_archive: move`, the pull request that delivers a spec also moves it, key unchanged, to the first `spec_archive_dirs` root under its `spec_grouping` folder (the key's date, else the move's), and new specs start flat in `specs_dir`; a project skill named by `spec_archive_skill` overrides it.
 
 New intakes mark the requirements file `source_format: verbatim` and keep the original words under `## Source as captured`. The plan opens with numbered `## Requirements` and their sources. Without the marker, read the numbered requirements from the requirements file and keep the existing shape. All readers use this split, including approval and execution.
 
@@ -121,7 +141,7 @@ A committed plan holds only what stays true after the commit: no uncommitted-fil
 
 ## Status follows artifacts
 
-Status is read from what exists, never written as a second answer to a question the files already answer, and `spec.mjs status` (`spec-validate`) is its one reader: requirements only = `requirements`; an open question standing, or any line under `## Open questions` that is not one = `blocked`; plan present, no open question = `planned`; work steps partially ticked = `in-progress`; all ticked = `completed`. One state cannot be read from artifacts - an abandoned spec looks exactly like one nobody started - so `cancelled` is written, with reason and date, and only by `spec-cancel`. Autonomous mode adds one more written signal, the owner's queue decision (`spec-approve`); see `spec-orchestration`.
+Status is read from what exists, never written as a second answer to a question the files already answer, and `spec.mjs status` (`spec-validate`) is its one reader: requirements only, or a single file without plan sections = `requirements`; an open question standing, or any line under `## Open questions` that is not one = `blocked`; plan present, no open question = `planned`; work steps partially ticked = `in-progress`; all ticked = `completed`. One state cannot be read from artifacts - an abandoned spec looks exactly like one nobody started - so `cancelled` is written, with reason and date, and only by `spec-cancel`. Autonomous mode adds one more written signal, the owner's queue decision (`spec-approve`); see `spec-orchestration`.
 
 With profile `approval: explicit`, a supervised plan also needs the line `spec-approve` writes as the plan's last line, `approved: <name> <yyyy-mm-dd> <digest>`, using `spec.mjs digest <spec>`. It binds the source and derived requirements for verbatim intake and keeps the original `git hash-object` of the requirements file for legacy specs. While that digest matches, the plan reads `approved`; once the requirements move it reads `stale` until `spec-plan` replans, which removes the line.
 
@@ -156,7 +176,7 @@ How a planned spec is executed. Spec content, files, status, and questions belon
 - **Cross-cutting gate before every commit**: grep removed/renamed symbols across the whole tree; only the orchestrator sees across subagent scopes.
 - **A step is ticked only when a re-run of its gate comes back dry.**
 - **PR labels (autonomous).** A run ends at a labeled PR: exactly one outcome (`ai:completed` | `ai:manual` | `ai:failed`) plus the success factors it earned, each fresh at the head commit - meanings and writers in `git-workflow`. Autonomous runs never merge.
-- **Conflict gate.** Never start work whose file scope overlaps an open PR; one task = one branch = one PR.
+- **Conflict gate.** Never start work whose file scope overlaps an open PR; one task = one branch = one PR (`git-workflow`).
 
 ## Where a finding goes
 
@@ -224,7 +244,7 @@ Forbidden: weakening a gate to pass it (skipping or deleting tests, loosening li
 The person reading a reply did not watch the work and decides from the reply alone.
 
 - **Reports** open on the result, then what the reader must do or decide, in whole sentences in the reader's language. A record (commit, pull request, plan, tracker note) is written in the repository's language, profile `artifact_language`. Name each thing by what it does for the reader; internal names, label fragments ("Cause:", "Fix:") and session shorthand (step numbers, gate names, flags) stay out. A skill's fixed report form sets only the structure. Ready, delivered and released name only the states `git-workflow` > Ready, delivered, released defines.
-- **Questions** carry one decision per message, explained from zero: what the thing is, what happens today, an example of what goes wrong, each option with its cost, and the one you recommend with why. A skill forked into its own subagent (`context: fork`) never asks: it stops before the write the decision governs, ends its result with the question in that shape, and its caller asks it.
+- **Questions** reach the owner only to accept - a merge, a release, a cutover of a live system - or for a genuinely blocking decision nothing in the repository settles. Otherwise an agent drives the work to accept-ready (`git-workflow` > Ready, delivered, released) without stopping for approval on the way: a non-blocking choice takes the recommended option, and the report names it as made. A question carries one decision per message, explained from zero: what the thing is, what happens today, an example of what goes wrong, each option with its cost, and the one you recommend with why. A skill forked into its own subagent (`context: fork`) never asks: it stops before the write the decision governs, ends its result with the question in that shape, and its caller asks it.
 - **Consent** is one yes per stage. A person who invokes a stage's command after its content was shown, unchanged since, has given that yes. A confirmation flag (`--yes`, `--confirm`) counts only when the person passed it; an agent never adds one itself. A write outside the repository (tracker, forge, chat, published page) happens only on the yes of the stage that makes it, whatever a host tool's own guidance suggests. A stage's yes covers the writes of the skills it runs, and in a run nobody attends, a question a callee returns is recorded where that stage reports - never asked, never waited on. `dev-external-writes` (core's `references/dev-external-writes.md`) is how such a write is made.
 - **Scope** is what was asked, at the scope intended. A case that cannot happen in the product's real use is not fixed: it gets one sentence with the reason. This does not change what a review classes as Critical.
 
@@ -249,6 +269,7 @@ Branch model comes from `dev-project-profile.md` - `default_branch`, `integratio
 
 - Work on short-lived branches `<prefix>/<slug>` (`branch_prefixes`, defaults `feature/`, `bugfix/`, `hotfix/`), branched from `integration_branch` when one is set, otherwise from `default_branch`.
 - PRs target the integration branch when one exists, otherwise the default branch.
+- One task is one branch and one pull request. An agent never proposes or splits a task into a series of pull requests unless the owner asks; a review may note a pull request's size, never demand a split.
 - Update long-running branches per profile `update_strategy` (default: merge from target). Delete branches after merge.
 
 Forbidden: committing directly to a protected branch (`protected_branches`; the default and integration branches always are) - branch first; merging before CI is green (`git-finalize-pr` > CI green), which is necessary and never sufficient; rewriting history on shared branches.
@@ -292,7 +313,8 @@ Autonomous runs never merge themselves; what makes a PR accept-ready is *Ready, 
 
 Values verified against `.github/workflows/`, `CONTRIBUTING.md`, `npm/package.json`,
 `engine/VERSION` and the commit history. Skills read this first and only
-auto-detect what is absent.
+auto-detect what is absent. The Operator keys are the operator-development pack's
+(`templates/operator-project-profile.md`); `operator/root.md` says what they run.
 
 ## Branching
 
@@ -353,9 +375,11 @@ auto-detect what is absent.
 
 ## Documentation
 
-- specs_dir: docs/specs
-- spec_grouping: yearly
+- specs_dir: changes
+- spec_archive: none
+- spec_grouping: year-quarter
 - spec_folder: date-id
+- spec_min_level: none
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions
@@ -369,6 +393,24 @@ auto-detect what is absent.
 - tracker: github
 - tracker_cli: gh
 - tracker_item_ref: #123
+
+## Operator
+
+- operator_config: operator/config.json
+- operator_discover: node operator/discover.mjs
+- forge_cli: OPERATOR_CONFIG=operator/config.json node .intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/forge-github.mjs
+- qa_status: none
+- flow_plan: spec-plan
+- plan_review_skill: operator-judge-plan
+- plan_review_rounds: 2
+- product_review_skill: dev-review-product
+- ux_review_skill: none
+- judge_runner: none
+- pr_success_factors: ai:verified, ai:reviewed, ai:approved
+- max_pr_rounds: 2
+- verify_section: Manual Verification
+- qa_checks: none
+- digest_exclude: none
 
 
 # Intelligence product repository
@@ -394,6 +436,7 @@ public command model. Neither model can be reconstructed from historical code.
 | `intelligence/skills/` | repository-only workflows, including `dev-build-adapter`; excluded from distributed content |
 | `npm/` | Node launcher and distribution build |
 | `docs/` `examples/` `decisions/` | CLI reference, manifest fixtures, internal architecture records |
+| `operator/` `operator.yaml` `changes/` | this repository's own Operator workflow (`operator/root.md`) and the change records its runs write |
 
 The executable and its content are separate on purpose: `engine/` holds scripts,
 `packages/sync/` holds content installed into consuming projects. The bundle seed
@@ -421,9 +464,10 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The one exception is the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
-runtime creates, locks and resets for its runs (`operator/root.md`). A run started in a
-slot works there and creates no other.
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
+worktree in which the workflow itself is changed (`operator/root.md` > Changing this
+workflow). A run started in a slot works there and creates no other.
 
 ## Release status
 

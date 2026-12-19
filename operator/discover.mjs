@@ -1,38 +1,294 @@
-// Discovery for the issue workflow: reads the open issues, their pull requests, the workflow's
-// records and the root's directives, and asks for each issue's next operation (lib/plan.mjs). It keeps
-// the workflow's labels in step; under `operator run --dry-run` it only lists those writes.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { apply, openIssues, roles } from './lib/github.mjs';
-import { plan } from './lib/plan.mjs';
-import { collection, records } from './lib/state.mjs';
+#!/usr/bin/env node
+// Discovery for this repository's Operator workflow (profile operator_discover): reads the open pull
+// requests, the issue queue, the runtime's jobs, waits and claims, and asks for each subject's next
+// operation as the operator-development pack's discovery contract says
+// (operator-contract > references/discovery-contract.md). The decisions are operator/lib/discovery.mjs;
+// this file reads and writes.
+//
+//   node operator/discover.mjs                     the runtime's discovery operation (contract 1)
+//   node operator/discover.mjs --standalone        the next skill for each pull request, as text
+//   node operator/discover.mjs --request <n>       {"next": [...]} or {"skip": "..."} for one pull request
+//   node operator/discover.mjs --steps-digest <n>  the steps digest of a pull request
+//   node operator/discover.mjs --body-digest <n> [--body <path>]   its body digest, or that file's
+//   node operator/discover.mjs --owner-input <n>   the owner input since the latest stage report
+//
+// The pack scripts are read from the installed packages (`.intelligence/packages`, or
+// INTELLIGENCE_PACKAGES). Under `operator run --dry-run` (OPERATOR_DRY_RUN) it delivers no answer and
+// restarts no CI: it only lists what it would do.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  answers, fingerprint, heldDecision, listOf, ownerInput, profileValues, roleOf, route, slotOf, staleClaim, urlNumber,
+} from './lib/discovery.mjs';
 
 if (process.argv.includes('--describe')) {
-  process.stdout.write(JSON.stringify({ contract: 1 }));
+  process.stdout.write('{"contract": 1}\n');
   process.exit(0);
 }
 
-JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
-const dryRun = Boolean(process.env.OPERATOR_DRY_RUN);
-const result = (body) => writeFileSync(process.env.OPERATOR_RESULT, JSON.stringify({ contract: 1, ...body }));
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const PACKAGES = process.env.INTELLIGENCE_PACKAGES || join(ROOT, '.intelligence', 'packages');
+const CONTRACT = join(PACKAGES, '@ainova-systems', 'operator-development', 'skills', 'operator-contract', 'scripts');
+const load = (path) => import(pathToFileURL(path).href);
 
-try {
-  const { next, writes, notes } = plan({
-    issues: openIssues(),
-    roleOf: roles(),
-    records: records(),
-    directives: collection('directives'),
-  });
-  const written = [];
-  for (const write of writes) {
-    if (!dryRun) apply(write);
-    written.push(`${dryRun ? 'would write' : 'wrote'} #${write.issue}: ${[...write.add.map((l) => `+${l}`), ...write.remove.map((l) => `-${l}`), ...(write.comment ? ['comment'] : [])].join(' ')}`);
+const forgeLib = await load(join(CONTRACT, 'forge-github.mjs'));
+const { digestExclusions, issueCandidates, issueCleanup, issueGateRequests } = await load(join(CONTRACT, 'discovery-contract.mjs'));
+const { admitQueueRequests } = await load(join(CONTRACT, 'queue-items.mjs'));
+const { heldCommentFor, HELD_CLAIM_MINUTES } = await load(join(CONTRACT, 'held-claim.mjs'));
+const { digests, qaEntries, matchedQaLines } = await load(join(PACKAGES, '@ainova-systems', 'core', 'skills', 'git-verify-pr', 'scripts', 'digest.mjs'));
+
+const profile = profileValues(readFileSync(join(ROOT, 'intelligence', 'rules', 'dev-project-profile.md'), 'utf8'));
+const configPath = process.env.OPERATOR_CONFIG || join(ROOT, profile.operator_config || 'operator/config.json');
+const config = forgeLib.operatorConfig(configPath);
+const section = profile.verify_section || 'Manual Verification';
+const exclude = digestExclusions(profile.digest_exclude || 'none', config);
+const factors = listOf(profile.pr_success_factors || 'ai:verified, ai:reviewed');
+const prefixes = listOf(profile.branch_prefixes || 'feature/, bugfix/, hotfix/');
+const workflow = config.workflow ?? 'development';
+const dryRun = Boolean(process.env.OPERATOR_DRY_RUN);
+
+/** The standing checks file profile qa_checks resolves to, or null. */
+function qaChecksFile() {
+  const value = profile.qa_checks || 'auto';
+  if (value === 'none') return null;
+  const path = join(ROOT, value === 'auto' ? 'docs/qa-checks.md' : value);
+  return existsSync(path) ? path : null;
+}
+
+/** The steps and body digests of a body, as core's git-verify-pr > Digests computes them. */
+function digestsOf(number, body) {
+  const file = qaChecksFile();
+  const qaLines = file ? matchedQaLines(qaEntries(readFileSync(file, 'utf8')), forgeLib.prFiles(number).files) : [];
+  return digests(body, { section, exclude, qaLines });
+}
+
+function operatorCli(args) {
+  return execFileSync('operator', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, shell: process.platform === 'win32' });
+}
+
+/** The runtime's queued and running jobs, open waits and claims records. */
+function runtimeState() {
+  const jobs = ['queued', 'running'].flatMap((status) => JSON.parse(operatorCli(['jobs', '--status', status, '--json'])));
+  const waits = JSON.parse(operatorCli(['waits', '--json'])).filter((wait) => (wait.status ?? 'open') === 'open');
+  const claims = new Map(JSON.parse(operatorCli(['state', 'list', 'claims'])).map((item) => [item.key, item.value ?? {}]));
+  return { jobs, waits, claims };
+}
+
+const NOTHING = { jobs: [], waits: [], claims: new Map() };
+
+/** What discovery reads about one open pull request. */
+function readPr(pr, { needThreads = true } = {}) {
+  const role = roleOf(pr.milestone, config);
+  if (!role) return { ...pr, role, notes: [], labels: new Set(pr.labels), head: pr.head.sha, slot: null };
+  const notes = forgeLib.notes(pr.number, forgeLib.gh, config);
+  const read = { ...pr, role, notes, labels: new Set(pr.labels), head: pr.head.sha, slot: slotOf(pr, notes, config, prefixes) };
+  const events = forgeLib.events(pr.number);
+  const last = (label, event = 'labeled') => events.filter((e) => e.event === event && e.label === label).at(-1);
+  read.labeledAt = last(config.labels.processing)?.createdAt ?? null;
+  read.acceptedEvent = last(config.labels.accepted)?.id ?? null;
+  read.revalidateEvent = last(config.labels.revalidate)?.id ?? null;
+  const runs = forgeLib.readRuns(read.head);
+  read.runs = runs;
+  read.ciState = forgeLib.ciFromRuns(runs, config, read.head);
+  read.ci = `${read.ciState}.${forgeLib.ciRunsMark(runs, config)}`;
+  read.digests = digestsOf(pr.number, pr.body ?? '');
+  read.unresolved = needThreads && role === 'development' ? forgeLib.readUnresolvedThreads(pr.number) : null;
+  return read;
+}
+
+/** A routed request in the runtime's shape. */
+function request(pr, routed, extra = {}) {
+  return {
+    operation: routed.operation,
+    subject: `pr-${pr.number}`,
+    key: routed.key + (extra.suffix ?? ''),
+    ...(pr.slot ? { member: pr.slot } : {}),
+    input: { pr: pr.number, head: pr.head, milestone: pr.milestone, ...(pr.ciState ? { ci: pr.ciState } : {}), qa: 'none', ...(routed.reason ? { reason: routed.reason } : {}), ...(extra.input ?? {}) },
+  };
+}
+
+/**
+ * The decision for one pull request: a request, a skip, or a held-claim request. `state` is the
+ * runtime's; standalone it is empty and a claim always skips.
+ */
+export function decide(pr, state, { standalone = false, now = new Date().toISOString() } = {}) {
+  const L = config.labels;
+  if (!pr.role) return { skip: 'not in a pipeline milestone' };
+  if (pr.labels.has(L.onhold)) return { skip: `${L.onhold} stands` };
+  const subject = `pr-${pr.number}`;
+  if (state.jobs.some((job) => job.subject === subject)) return { skip: 'a job covers it' };
+  if (state.waits.some((wait) => wait.subject === subject)) return { skip: 'an open question waits for the owner' };
+  let suffix = '';
+  let input = {};
+  if (pr.labels.has(L.processing)) {
+    if (standalone) return { skip: `${L.processing} stands` };
+    const record = state.claims.get(subject) ?? null;
+    const stale = staleClaim({ claimed: true, record, labeledAt: pr.labeledAt, jobs: state.jobs });
+    if (stale) {
+      suffix = `:stale-${stale}`;
+      input = { staleClaim: stale };
+    } else {
+      const minutes = config.heldClaimMinutes ?? HELD_CLAIM_MINUTES;
+      const heldNote = pr.labeledAt ? heldCommentFor(pr.notes, pr.labeledAt) : undefined;
+      const answer = heldNote ? ownerInput(pr.notes, config, heldNote).input[0] : undefined;
+      const decision = heldDecision({
+        subject, claimed: true, record, labeledAt: pr.labeledAt, jobs: state.jobs, now, minutes,
+        held: heldNote ? { since: pr.labeledAt, at: heldNote.createdAt } : null, answeredAt: answer?.createdAt ?? null,
+      });
+      if (!decision || decision === 'wait') return { skip: `${L.processing} stands` };
+      if (!pr.slot) return { skip: `${L.processing} stands with no run behind it, and the pull request names no slot` };
+      const periods = Math.floor((Date.parse(now) - Date.parse(pr.labeledAt)) / (minutes * 60000));
+      const held = { operation: 'held-claim', subject, member: pr.slot, key: `held:${pr.labeledAt}:${periods}`, input: { pr: pr.number, since: pr.labeledAt, minutes } };
+      if (decision !== 'answered') return { held };
+      held.key += `:a-${urlNumber(answer.url)}`;
+      const routed = route(pr, { config, factors });
+      if (routed.operation && routed.operation !== 'merge') {
+        held.input.then = request(pr, routed, { suffix: `:held-${urlNumber(heldNote.url)}`, input: { heldClaim: heldNote.url, reply: answer.url } });
+        held.input.heldCommentAt = heldNote.createdAt;
+        held.input.reply = answer.url;
+      }
+      return { held };
+    }
   }
-  result({
-    status: next.length > 0 || writes.length > 0 ? 'done' : 'noop',
-    message: [...new Set(next.map((r) => r.operation))].map((operation) => `${next.filter((r) => r.operation === operation).length} ${operation}`).join(', ') || 'nothing to start',
-    evidence: [...notes, ...written],
-    next,
-  });
-} catch (error) {
-  result({ status: 'failed', failure: { reason: String(error.stderr || error.message).slice(0, 500), retryable: true } });
+  const routed = route(pr, { config, factors });
+  if (routed.skip) return routed;
+  return { request: request(pr, routed, { suffix, input }) };
+}
+
+/**
+ * The restart step a pull request's stalled CI needs now, `{ raw, unscheduled, step }`, or null: a
+ * deciding run the forge never gave a job, restarted one step per pass whatever the pull request waits
+ * for, since a head waiting on CI is usually a skip (discovery-contract.md > Stalled CI).
+ */
+export function stalledCi(pr, forge = forgeLib) {
+  if (!pr.role || pr.ciState !== 'pending' || pr.labels.has(config.labels.onhold)) return null;
+  const stalled = forge.stalledRuns(pr.runs, config);
+  const unscheduled = stalled.length ? forge.unscheduledRuns(stalled) : [];
+  const raw = { number: pr.number, headRefOid: pr.head, comments: pr.notes.filter((note) => note.kind === 'comment') };
+  const step = forge.ciRestartStep(raw, unscheduled);
+  return step ? { raw, unscheduled, step } : null;
+}
+
+const STANDALONE_SKILL = {
+  intake: 'operator-intake', plan: 'operator-plan', implement: 'operator-implement', verify: 'operator-verify', merge: 'operator-merge',
+};
+
+/** One discovery pass: every request, every skip, and the writes it made or would make. */
+function pass({ standalone = false } = {}) {
+  const state = standalone ? NOTHING : runtimeState();
+  const open = forgeLib.listPrs();
+  const prs = open.map((pr) => readPr(pr));
+  const next = [];
+  const lines = [];
+  const notesOf = new Map(prs.map((pr) => [pr.number, pr.notes]));
+
+  // Owner answers to the questions runs asked on their pull requests resume the operation that asked.
+  if (!standalone) {
+    for (const { wait, reply } of answers(state.waits, (n) => notesOf.get(n), config)) {
+      const args = ['trigger', wait.workflow ?? workflow, wait.on ?? 'answer', '--subject', wait.subject, '--key', wait.key,
+        '--input', JSON.stringify({ question: wait.key, reply: reply.url }), '--id', `answer:${wait.subject}:${wait.key}:${urlNumber(reply.url)}`];
+      if (!dryRun) operatorCli(args);
+      lines.push(`${dryRun ? 'would deliver' : 'delivered'} the owner's answer to ${wait.key} on ${wait.subject}`);
+    }
+  }
+
+  for (const pr of prs) {
+    if (!standalone) {
+      const restart = stalledCi(pr);
+      if (restart) {
+        if (!dryRun) forgeLib.restartCi(restart.raw, restart.unscheduled, restart.step, { config });
+        lines.push(`${dryRun ? 'would restart' : 'restarted'} CI of #${pr.number} (${restart.step})`);
+      }
+    }
+    const decision = decide(pr, state, { standalone });
+    if (decision.held) { next.push(decision.held); lines.push(`#${pr.number}: held-claim (${decision.held.key})`); continue; }
+    if (decision.skip) { if (pr.role) lines.push(`#${pr.number} waits: ${decision.skip}`); continue; }
+    next.push(decision.request);
+    lines.push(standalone
+      ? `pr-${pr.number}: ${decision.request.operation === 'product-review' ? `/${profile.product_review_skill}` : `/${STANDALONE_SKILL[decision.request.operation] ?? decision.request.operation}`} ${pr.number}`
+      : `#${pr.number}: ${decision.request.operation} (${decision.request.key})`);
+  }
+
+  // The issue queue: the gate's judgements, then intake into a free slot.
+  const pipeline = prs.filter((pr) => pr.role);
+  const issues = forgeLib.listIssues(forgeLib.gh, config);
+  for (const gate of issueGateRequests(issues, open, config)) {
+    next.push(gate);
+    lines.push(standalone ? `issue-${gate.input.issue}: ${gate.operation === 'assess' ? '/operator-judge-issue' : 'issue-gate.mjs screen'} ${gate.input.issue}` : `#${gate.input.issue}: ${gate.operation} (${gate.key})`);
+  }
+  const held = new Set(pipeline.map((pr) => pr.slot).filter(Boolean));
+  const free = config.slots.filter((slot) => !held.has(slot));
+  const candidates = issueCandidates(issues, open);
+  const cleanup = issueCleanup(issues);
+  if (candidates.length + cleanup.length > 0) {
+    if (free.length === 0) lines.push(`waits: no free slot for ${candidates.length} queue issue(s)`);
+    else if (state.jobs.some((job) => job.subject === 'queue')) lines.push('waits: an intake job runs');
+    else {
+      const key = `intake:${fingerprint({
+        candidates: candidates.map((issue) => [issue.number, issue.revisedAt]),
+        cleanup: cleanup.map((issue) => issue.number),
+        prs: pipeline.map((pr) => [pr.number, pr.head]),
+        quotas: config.quotas ?? {},
+      })}`;
+      next.push({ operation: 'intake', subject: 'queue', member: free[0], key, input: {} });
+      lines.push(standalone ? 'queue: /operator-intake' : `queue: intake in ${free[0]} (${candidates.map((issue) => `#${issue.number}`).join(', ') || 'cleanup'})`);
+    }
+  }
+  return { next: admitQueueRequests(next, config), lines };
+}
+
+function argument(flag) {
+  const at = process.argv.indexOf(flag);
+  if (at < 0) return null;
+  const value = process.argv[at + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
+  return value;
+}
+
+function main() {
+  const one = (flag) => { const value = argument(flag); return value === null ? null : Number(value.replace('#', '')); };
+  if (process.argv.includes('--standalone')) {
+    const { lines } = pass({ standalone: true });
+    process.stdout.write(`${lines.length ? lines.join('\n') : 'nothing to do'}\n`);
+    return;
+  }
+  const requestFor = one('--request');
+  if (requestFor !== null) {
+    const pr = readPr(forgeLib.viewPr(requestFor));
+    const decision = decide(pr, NOTHING, { standalone: true });
+    process.stdout.write(`${JSON.stringify(decision.request ? { next: [decision.request] } : { skip: decision.skip })}\n`);
+    return;
+  }
+  const stepsFor = one('--steps-digest');
+  if (stepsFor !== null) { process.stdout.write(`${digestsOf(stepsFor, forgeLib.prBody(stepsFor)).steps}\n`); return; }
+  const bodyFor = one('--body-digest');
+  if (bodyFor !== null) {
+    const file = argument('--body');
+    process.stdout.write(`${digestsOf(bodyFor, file ? readFileSync(file, 'utf8') : forgeLib.prBody(bodyFor)).body}\n`);
+    return;
+  }
+  const inputFor = one('--owner-input');
+  if (inputFor !== null) { process.stdout.write(`${JSON.stringify(ownerInput(forgeLib.notes(inputFor, forgeLib.gh, config), config))}\n`); return; }
+  if (!process.env.OPERATOR_INPUT) throw new Error('usage: discover.mjs [--standalone | --request <n> | --steps-digest <n> | --body-digest <n> [--body <path>] | --owner-input <n>], or under the runtime');
+
+  JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
+  let result;
+  try {
+    const { next, lines } = pass();
+    result = { status: next.length ? 'done' : 'noop', message: [...new Set(next.map((r) => r.operation))].map((op) => `${next.filter((r) => r.operation === op).length} ${op}`).join(', ') || 'nothing to start', evidence: lines, next };
+  } catch (error) {
+    result = { status: 'failed', failure: { reason: String(error?.stderr || error?.message || error).split('\n')[0].slice(0, 500), retryable: true } };
+  }
+  writeFileSync(process.env.OPERATOR_RESULT, `${JSON.stringify({ contract: 1, ...result }, null, 2)}\n`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`${String(error?.stderr || error?.message || error).trim()}\n`);
+    process.exitCode = error instanceof forgeLib.UsageError ? 2 : 1;
+  }
 }

@@ -1,0 +1,26 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["head", "verdict", "findings", "report"],
+  "properties": {
+    "head": { "type": "string" },
+    "verdict": { "type": "string", "enum": ["CLEAN", "PASS-WITH-WARNINGS", "BLOCK"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "file", "line", "rule", "sibling", "summary"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["critical", "major", "minor"] },
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "rule": { "type": "string" },
+          "sibling": { "type": "string" },
+          "summary": { "type": "string", "maxLength": 800 }
+        }
+      }
+    },
+    "report": { "type": "string" }
+  }
+}

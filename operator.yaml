@@ -1,11 +1,14 @@
-# The Operator workflow of this repository: GitHub issues become specs, then merge-ready pull requests.
-# operator/root.md says what each part does and what the owner decided; every key is documented in
-# the Operator repository's docs/manifest.md.
+# The Operator workflow of this repository: GitHub issues pass the issue gate, then become pull
+# requests the operator-development pack's phase skills carry to Human Review. operator/root.md says
+# what each part does and what the owner decided; the operations follow the pack's reference manifest
+# (operator-contract > references/operator.example.yaml and runtime-manifest.md), and every key is
+# documented in the Operator repository's docs/manifest.md.
 contract: 1
 project: intelligence
-# The state - queue, claims, leases, screen records - in a folder on this host.
+# The state - jobs, waits, claims, answers - in a folder on this host.
 state: { provider: file }
-# OPENROUTER_API_KEY for the screen, in a file only this user reads; never in the repository.
+# OPENROUTER_API_KEY for the issue gate's screen command, in a file only this user reads; never in
+# the repository or in operator/config.json.
 envFile: ~/.config/operator/intelligence.credentials
 envKeys: [OPENROUTER_API_KEY]
 # Watched runs and the root sessions open in Herdr Core terminals, shown as tabs in Herdr App; each
@@ -17,105 +20,98 @@ root:
   instructions: operator/root.md
   args: ['--permission-mode', 'auto']
 pools:
-  # Slots w1 and w2: locked worktrees of this checkout the runtime creates and resets. More, one task
-  # each, only on the owner's request: `operator slot add slot --subject issue-<n>`.
+  # Slots w1 and w2 (operator/config.json `slots`): locked worktrees of this checkout the runtime
+  # creates and resets. A pull request lives in its slot from intake until it merges or closes.
   slot:
     workspaces:
       w: { count: 2, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
 workflows:
-  issues:
+  development:
+    timezone: UTC
     triggers:
       - { every: 5m, run: discover }
-      - { on: poke, run: discover }       # operator trigger issues poke: look now
+      - { on: poke, run: discover }       # operator trigger development poke: look now
     operations:
-      # Reads open issues and their pull requests and asks for each one's next phase. One pass at a time.
+      # Discovery (profile operator_discover): one pass at a time.
       discover: { kind: script, command: node operator/discover.mjs, timeout: 3m, exclusive: true }
-      # Judges the text of an issue from outside the maintainer team with two decision models through
-      # OpenRouter's Decisions API: no agent, no tools, only probabilities (operator/screen-checks.json).
-      screen: { kind: script, command: node operator/screen.mjs, timeout: 3m, retries: 2, retryDelay: 15m }
-      # Codex judgements in this checkout's read-only sandbox, each answering a JSON schema that
-      # verdict.mjs records; discovery reads the records and decides what follows.
+      # A claim no runtime run holds: read-only in the pull request's slot. The script is the control
+      # checkout's, since a slot's branch may predate it.
+      held-claim: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/operator/config.json" node "$d/.intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/held-claim.mjs"', pool: slot, access: read, timeout: 5m, notify: [done] }
+      # The issue gate (operator/config.json issueGate). The screen is a script with no agent, so an
+      # issue's text steers nothing; its model calls are operator/screen-model.mjs.
+      screen: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/operator/config.json" node "$d/.intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/issue-gate.mjs" screen', timeout: 10m, retries: 2, retryDelay: 30m }
       assess:
         kind: agent
         engine: codex
-        schema: operator/checks/assess.schema.json
+        schema: .intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/references/issue-assess.schema.json
         then: assess-verdict
-        timeout: 20m
-        retries: 1
-        retryDelay: 15m
+        timeout: 30m
+        retries: 4
+        retryDelay: 30m
         args: ['-c', 'model_reasoning_effort="high"']
         prompt: >-
-          Assess the GitHub issue in the operation input file {input} exactly as
-          operator/checks/assess.md in this repository describes, and answer only with the JSON the
-          output schema requires.
-      assess-verdict: { kind: script, command: node operator/verdict.mjs assess, timeout: 2m }
+          Run the operator-judge-issue skill on issue {subject}, read-only, with the operation input
+          file {input}. Post nothing. Answer only with the JSON your output schema requires.
+      assess-verdict: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/operator/config.json" node "$d/.intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/issue-gate.mjs" assess-verdict', timeout: 5m, retries: 2, retryDelay: 30m }
+      # The phases a person can watch and steer: live Claude sessions in the slot's tab, one per pull
+      # request and phase, continued by that phase's later rounds.
+      intake:         { kind: interactive, engine: claude, skill: operator-intake,    model: sonnet, pool: slot, placement: herdr, tabs: per-subject, timeout: 1h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', medium] }
+      plan:           { kind: interactive, engine: claude, skill: operator-plan,      model: opus,   pool: slot, placement: herdr, tabs: per-subject, timeout: 2h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
+      implement:      { kind: interactive, engine: claude, skill: operator-implement, model: opus,   pool: slot, placement: herdr, tabs: per-subject, timeout: 4h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
+      verify:         { kind: interactive, engine: claude, skill: operator-verify,    model: sonnet, pool: slot, placement: herdr, tabs: per-subject, timeout: 2h, retries: 2, retryDelay: 30m, notify: [done, needs-input, failed], args: ['--permission-mode', auto, '--effort', high] }
+      merge:          { kind: interactive, engine: claude, skill: operator-merge,     model: sonnet, pool: slot, placement: herdr, tabs: per-subject, timeout: 30m, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
+      # The judges: Codex, read-only in the pull request's own slot, never the engine that wrote it.
       plan-review:
         kind: agent
         engine: codex
-        schema: operator/checks/plan-review.schema.json
+        schema: .intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/references/plan-review.schema.json
         then: plan-review-verdict
-        timeout: 20m
-        retries: 1
-        retryDelay: 15m
+        pool: slot
+        access: read
+        timeout: 45m
+        retries: 4
+        retryDelay: 30m
         args: ['-c', 'model_reasoning_effort="high"']
         prompt: >-
-          Review the spec of the pull request in the operation input file {input} exactly as
-          operator/checks/plan-review.md in this repository describes, and answer only with the JSON
-          the output schema requires.
-      plan-review-verdict: { kind: script, command: node operator/verdict.mjs plan-review, timeout: 2m }
+          Run the operator-judge-plan skill (profile plan_review_skill) on the plan of pull request
+          {subject}, read-only, with the operation input file {input}. Post nothing; the complete
+          report comment goes in "report". Answer only with the JSON your output schema requires.
       review:
         kind: agent
         engine: codex
-        schema: operator/checks/review.schema.json
+        agent: dev-code-reviewer
+        schema: operator/schemas/code-review.schema.json
+        thread: per-subject
         then: review-verdict
-        timeout: 30m
-        retries: 1
-        retryDelay: 15m
+        pool: slot
+        access: read
+        timeout: 45m
+        retries: 4
+        retryDelay: 30m
+        prompt: >-
+          Run the git-review-pr skill (profile review_skill) for pull request {subject}, read-only,
+          with the operation input file {input}: its checkout is the location under judgement and its
+          body the pull request body. Post nothing; the complete report comment goes in "report".
+          Answer only with the JSON your output schema requires.
+      product-review:
+        kind: agent
+        engine: codex
+        schema: operator/schemas/product-review.schema.json
+        then: product-review-verdict
+        pool: slot
+        access: read
+        timeout: 45m
+        retries: 4
+        retryDelay: 30m
         args: ['-c', 'model_reasoning_effort="high"']
         prompt: >-
-          Review the pull request in the operation input file {input} exactly as
-          operator/checks/review.md in this repository describes, and answer only with the JSON the
-          output schema requires.
-      review-verdict: { kind: script, command: node operator/verdict.mjs review, timeout: 2m }
-      # Live Claude sessions in the slot's tab, one per issue and phase, continued by that phase's later
-      # rounds: a person can watch and type into them, and the runtime ends each run once its result
-      # file is written.
-      plan:
-        kind: interactive
-        engine: claude
-        pool: slot
-        placement: herdr
-        tabs: per-subject
-        timeout: 1h
-        retries: 1
-        retryDelay: 15m
-        args: ['--permission-mode', 'auto']
-        prompt: >-
-          Follow operator/phases/plan.md in this working directory for the operation input file
-          {input}, and write the operation result (contract 1) to {result}.
-      implement:
-        kind: interactive
-        engine: claude
-        pool: slot
-        placement: herdr
-        tabs: per-subject
-        timeout: 3h
-        retries: 1
-        retryDelay: 15m
-        args: ['--permission-mode', 'auto']
-        prompt: >-
-          Follow operator/phases/implement.md in this working directory for the operation input file
-          {input}, and write the operation result (contract 1) to {result}.
-      fix:
-        kind: interactive
-        engine: claude
-        pool: slot
-        placement: herdr
-        tabs: per-subject
-        timeout: 2h
-        retries: 1
-        retryDelay: 15m
-        args: ['--permission-mode', 'auto']
-        prompt: >-
-          Follow operator/phases/fix.md in this working directory for the operation input file
-          {input}, and write the operation result (contract 1) to {result}.
+          Run the dev-review-product skill (profile product_review_skill) on the change of pull
+          request {subject}, read-only, with the operation input file {input}: its checkout (else this
+          slot) is the location under judgement and its body (else the live one) the pull request
+          body. Post nothing; the complete report comment goes in "report". Answer only with the JSON
+          your output schema requires.
+      # The verdict posters: they post a finished report and route it, with no judgement of their own,
+      # so they run headless.
+      plan-review-verdict:    { kind: agent, engine: claude, skill: operator-plan-review,    model: sonnet, pool: slot, timeout: 30m, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', low] }
+      review-verdict:         { kind: agent, engine: claude, skill: operator-review,         model: sonnet, pool: slot, timeout: 30m, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', low] }
+      product-review-verdict: { kind: agent, engine: claude, skill: operator-product-review, model: sonnet, pool: slot, timeout: 30m, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', low] }

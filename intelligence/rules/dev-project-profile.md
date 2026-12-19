@@ -6,7 +6,8 @@ description: Repository configuration the dev- and git- pack rules and skills re
 
 Values verified against `.github/workflows/`, `CONTRIBUTING.md`, `npm/package.json`,
 `engine/VERSION` and the commit history. Skills read this first and only
-auto-detect what is absent.
+auto-detect what is absent. The Operator keys are the operator-development pack's
+(`templates/operator-project-profile.md`); `operator/root.md` says what they run.
 
 ## Branching
 
@@ -67,9 +68,11 @@ auto-detect what is absent.
 
 ## Documentation
 
-- specs_dir: docs/specs
-- spec_grouping: yearly
+- specs_dir: changes
+- spec_archive: none
+- spec_grouping: year-quarter
 - spec_folder: date-id
+- spec_min_level: none
 - features_dir: none
 - rules_dir: none
 - decisions_dir: decisions
@@ -83,3 +86,21 @@ auto-detect what is absent.
 - tracker: github
 - tracker_cli: gh
 - tracker_item_ref: #123
+
+## Operator
+
+- operator_config: operator/config.json
+- operator_discover: node operator/discover.mjs
+- forge_cli: OPERATOR_CONFIG=operator/config.json node .intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/forge-github.mjs
+- qa_status: none
+- flow_plan: spec-plan
+- plan_review_skill: operator-judge-plan
+- plan_review_rounds: 2
+- product_review_skill: dev-review-product
+- ux_review_skill: none
+- judge_runner: none
+- pr_success_factors: ai:verified, ai:reviewed, ai:approved
+- max_pr_rounds: 2
+- verify_section: Manual Verification
+- qa_checks: none
+- digest_exclude: none

@@ -25,6 +25,7 @@ public command model. Neither model can be reconstructed from historical code.
 | `intelligence/skills/` | repository-only workflows, including `dev-build-adapter`; excluded from distributed content |
 | `npm/` | Node launcher and distribution build |
 | `docs/` `examples/` `decisions/` | CLI reference, manifest fixtures, internal architecture records |
+| `operator/` `operator.yaml` `changes/` | this repository's own Operator workflow (`operator/root.md`) and the change records its runs write |
 
 The executable and its content are separate on purpose: `engine/` holds scripts,
 `packages/sync/` holds content installed into consuming projects. The bundle seed
@@ -52,9 +53,10 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The one exception is the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
-runtime creates, locks and resets for its runs (`operator/root.md`). A run started in a
-slot works there and creates no other.
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
+worktree in which the workflow itself is changed (`operator/root.md` > Changing this
+workflow). A run started in a slot works there and creates no other.
 
 ## Release status
 

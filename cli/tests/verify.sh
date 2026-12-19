@@ -123,11 +123,17 @@ run_suites() {
         echo "skipped: node is not on PATH"
     fi
     # The repository's own Operator workflow (operator/root.md): its discovery
-    # and screen scripts, run the same way.
+    # and screen command, against the pack scripts intelligence.lock pins.
     banner "test: operator workflow"
     if command -v node >/dev/null 2>&1; then
-        # Files, not the folder: Node before 22 reads a folder argument as a module.
-        node --test operator/test/*.test.mjs || rc=1
+        local packages
+        if packages="$(node operator/test/packages.mjs)"; then
+            # Files, not the folder: Node before 22 reads a folder argument as a module.
+            INTELLIGENCE_PACKAGES="$packages" node --test operator/test/*.test.mjs || rc=1
+        else
+            echo "the operator packages intelligence.lock pins could not be read" >&2
+            rc=1
+        fi
     else
         skipped+=("tests: operator workflow — node is not on PATH")
         echo "skipped: node is not on PATH"
