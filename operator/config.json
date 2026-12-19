@@ -31,8 +31,10 @@
       "dailyLimit": 50,
       "checks": "screen-checks.json"
     },
-    "assess": "operator-judge-issue"
+    "assess": "operator-judge-issue",
+    "labels": { "screened": "operator:screened", "flagged": "operator:flagged", "rejected": "operator:rejected" }
   },
+  "productReview": { "aspects": ["architecture", "user-experience", "compatibility"] },
   "ciWorkflows": ["CI"],
   "questionMarker": "operator:question",
   "pipelineMarkers": ["<!-- operator:"],

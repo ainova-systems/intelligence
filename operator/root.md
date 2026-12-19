@@ -30,6 +30,7 @@ Tasks are the open issues of `ainova-systems/intelligence`. No label is needed: 
 
 | Label | Where | Means | Set by |
 |---|---|---|---|
+| `operator:screened`, `operator:flagged`, `operator:rejected` | issue | where the issue stands in the gate: the worst verdict on its current text (a view; the gate's comments are the record) | the gate |
 | `owner:admitted` | issue | admit this text to the queue | the owner |
 | `owner:accepted` | pull request | merge this head; `operator-merge` does, behind its guards | the owner |
 | `owner:question` | either | waits for the owner's answer | the gate, or the run that asked |
@@ -40,6 +41,11 @@ Tasks are the open issues of `ainova-systems/intelligence`. No label is needed: 
 | `ai:processing` | pull request | a run holds it now | the run |
 | `ai:completed`, `ai:manual`, `ai:failed` | pull request | how the last run ended | the run's outcome step |
 | `ai:reviewed`, `ai:verified`, `ai:approved` | pull request | code review, verification, product review passed at the head | the stage that judged |
+
+The product review judges architecture, user experience and compatibility (`operator/config.json`
+`productReview.aspects`) and shows them as a table in its report; `ai:approved` means all three passed
+at that head. A label marks only a gate on the way to acceptance, a run's state or the owner's
+decision (the pack's `pr-state.md` > Label families).
 
 A pull request's milestone names the phase that takes it next: In Queue (plan), Plan Review,
 Development, Code Review, Verification, Human Review (the owner tests and accepts), Merge Queue.

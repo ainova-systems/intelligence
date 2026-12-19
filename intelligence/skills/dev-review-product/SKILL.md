@@ -16,8 +16,8 @@ meets, and what this change adds or worsens. A problem that predates the change 
 | Contract | |
 |---|---|
 | Trigger | The runtime's `product-review` job: `input.pr`, `input.head`, `input.checkout` (else this checkout), `input.body` (else the live body); or a person by hand |
-| Work | read the request, the plan and the diff at the head; judge three aspects; write nothing |
-| Evidence | the answer `operator/schemas/product-review.schema.json` describes: `head`, `verdict`, `route`, `owner_question`, `findings`, `report` |
+| Work | read the request, the plan and the diff at the head; judge each aspect of `operator/config.json` `productReview.aspects`; write nothing |
+| Evidence | the answer `operator/schemas/product-review.schema.json` describes: `head`, `verdict`, `route`, `owner_question`, `aspects`, `findings`, `report` |
 | Next | none: `operator-product-review` posts and routes it |
 
 ## Steps
@@ -36,7 +36,7 @@ meets, and what this change adds or worsens. A problem that predates the change 
      the accepted decisions in `decisions/`: the CLI-engine seam (`cli/lib/cli-common.sh`), CLI-owned
      manifest and lock blocks, engine scripts apart from `packages/sync` content, no second parser, no
      revived legacy machinery, no new pattern without a precedent. The change matches its plan.
-   - **ux** - what a person using the CLI meets: command and flag names consistent with the public
+   - **user-experience** - what a person using the CLI meets: command and flag names consistent with the public
      command model (decision 0002), help text, output and `WARNING:` lines in the established form,
      errors that say what to do, exit codes documented in `docs/`, README and `docs/` updated for what
      changed, a one-line changelog entry a user understands (`release.md`).
@@ -44,7 +44,10 @@ meets, and what this change adds or worsens. A problem that predates the change 
      output and package pins within the major version; Bash 3.2 and BSD userland on macOS, Git Bash
      and WSL on Windows, Linux; every enabled adapter; the npm package contents. A breaking change
      follows expand-contract and the version rules in `release.md`.
-4. **Answer.** `APPROVE` when no blocker or major finding stands (minor findings are listed and do not
+4. **Rate each aspect** in `aspects`, one entry for each name in `operator/config.json`
+   `productReview.aspects`: `pass` when no blocker or major finding of that aspect stands, otherwise
+   `fail`, with a one-line `note` saying why.
+5. **Answer.** `APPROVE` when every aspect passed (minor findings are listed and do not
    return the change). Otherwise `RETURN` with a `route`: `development` when implementation can fix
    every finding against the plan as written; `plan` when the plan itself is wrong for the product;
    `owner` when only the owner can decide - a trade-off, a breaking change, a conflict with a decision -
