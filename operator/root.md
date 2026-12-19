@@ -68,6 +68,9 @@ claims, then asks for each subject's next operation as the pack's discovery cont
   hour (`held-claim`);
 - an issue the gate has not judged at its current text gets `screen` or `assess`;
 - an admitted issue no pull request closes goes to `intake` while a slot is free.
+- a pull request no longer open whose work the runtime still keeps (a tab, an open wait, a claim)
+  is named in the result's `endSubjects`, so the runtime closes its tabs and ends its waits. The
+  runtime's slot option `hold: subject` stays off here: discovery already names each run's slot.
 
 `node operator/discover.mjs --standalone` prints the same decisions without the runtime, naming the
 skill to run by hand; under `operator run --dry-run` discovery delivers no answer and restarts no CI.
