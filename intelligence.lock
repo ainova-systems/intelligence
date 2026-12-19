@@ -12,14 +12,14 @@ packages:
     requested: "latest"
     url: "https://github.com/ainova-systems/intelligence-dev-packs.git"
     path: "packs/core"
-    resolved: "v0.22.0"
-    sha: "5f3aa33f1e0619b8b8801db28194be07e13778ae"
+    resolved: "v0.23.0"
+    sha: "6e91eacdd0097141d5838b05d0971f21dd936580"
   "@ainova-systems/spec":
     requested: "latest"
     url: "https://github.com/ainova-systems/intelligence-dev-packs.git"
     path: "packs/spec"
-    resolved: "v0.22.0"
-    sha: "5f3aa33f1e0619b8b8801db28194be07e13778ae"
+    resolved: "v0.23.0"
+    sha: "6e91eacdd0097141d5838b05d0971f21dd936580"
   "@ainova-systems/operator-development":
     requested: "latest"
     url: "https://github.com/ainova-systems/operator-packs.git"
