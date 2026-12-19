@@ -508,12 +508,19 @@ registries_add() {
     done < <(registries_list "$file")
     _qmap_stage "$file" -v url="$url" '
         function entry() { return "  - \"" url "\"" }
+        # Blank lines and top-level comments inside the block are held back: the
+        # gap below the last entry belongs to the next key, so the new entry
+        # goes above it.
+        function flush_tail(   i) { for (i = 1; i <= ntail; i++) print tail[i]; ntail = 0 }
         { sub(/\r$/, "") }
         /^registries:[ \t]*$/ { blockseen = 1; inb = 1; print; next }
-        inb && /^[^ #]/ { if (!done) { print entry(); done = 1 }; inb = 0 }
+        inb && /^[^ #]/ { if (!done) { print entry(); done = 1 }; flush_tail(); inb = 0 }
+        inb && (/^[ \t]*$/ || /^#/) { tail[++ntail] = $0; next }
+        inb { flush_tail() }
         { last = $0; print }
         END {
             if (inb && !done) { print entry(); done = 1 }
+            flush_tail()
             if (!blockseen) {
                 if (last != "") print ""
                 print "registries:"
