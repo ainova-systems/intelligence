@@ -24,5 +24,5 @@ packages:
     requested: "latest"
     url: "https://github.com/ainova-systems/operator-packs.git"
     path: "packs/development"
-    resolved: "v0.28.0"
-    sha: "b7ed26e4425a24362536fcde43a1c1c02a833122"
+    resolved: "v0.29.0"
+    sha: "276b6289963dc61b9ce70908e2d6379b828ac9c6"

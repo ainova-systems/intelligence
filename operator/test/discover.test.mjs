@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 process.argv = process.argv.slice(0, 2);
-const { decide } = await import('../discover.mjs');
+const { decide, endedWork, passResult } = await import('../discover.mjs');
 
 const HEAD = 'c'.repeat(40);
 const base = {
@@ -53,4 +53,39 @@ test('stalled CI is restarted even while the pull request waits on it as a skip'
   assert.equal(stalledCi(waiting, forge).step, 'reopen');
   assert.equal(stalledCi({ ...waiting, ciState: 'success' }, forge), null);
   assert.equal(stalledCi({ ...waiting, labels: new Set(['owner:onhold']) }, forge), null);
+});
+
+test('a pass ends the kept work of pull requests no longer open, and only under the runtime', () => {
+  const kept = { jobs: [], waits: [{ subject: 'pr-8' }], tabs: [{ subject: 'pr-7' }, { subject: 'pr-3' }, { subject: 'issue-62' }], claims: new Map([['pr-9', {}]]) };
+  const open = [{ number: 3 }];
+  assert.deepEqual(endedWork(kept, open, { slotHolds: [{ subject: 'pr-6' }] }), ['pr-6', 'pr-7', 'pr-8', 'pr-9']);
+  assert.deepEqual(endedWork(kept, open, { standalone: true }), []);
+  assert.deepEqual(endedWork({ ...kept, tabs: null }, open), [], 'a failed tabs read ends nothing');
+  const ended = passResult({ next: [], lines: ['ended: pr-7'], ended: ['pr-7'] });
+  assert.equal(ended.status, 'done');
+  assert.deepEqual(ended.endSubjects, ['pr-7']);
+  assert.equal(ended.message, '1 ended');
+  const idle = passResult({ next: [], lines: [] });
+  assert.equal(idle.status, 'noop');
+  assert.equal('endSubjects' in idle, false);
+});
+
+test('the task list rides on every pass result, and a pass without one publishes none', async () => {
+  const { passResult: result } = await import('../discover.mjs');
+  const quiet = result({ next: [], lines: [], tasks: [{ id: 'pr-1', title: 'x', phase: 'ready' }], tasksComplete: true });
+  assert.equal(quiet.status, 'noop');
+  assert.deepEqual([quiet.tasks.length, quiet.tasksComplete], [1, true]);
+  const none = result({ next: [], lines: [] });
+  assert.equal('tasks' in none, false);
+  assert.equal('tasksComplete' in none, false);
+});
+
+test('a fault in the task list publishes nothing and leaves the requests alone; a failed recent read is partial', async () => {
+  const { taskList, passResult: result } = await import('../discover.mjs');
+  const pass = { prs: [], decisions: new Map(), issues: [], candidates: [], cleanup: [], free: [], state: { jobs: [], waits: [] } };
+  assert.equal(taskList({ ...pass, prs: null }, () => ({ prs: [], issues: [] })), null);
+  const next = [{ operation: 'plan', subject: 'pr-2', key: 'k' }];
+  const failed = result({ next, lines: [], tasks: undefined });
+  assert.deepEqual([failed.status, failed.next, 'tasks' in failed], ['done', next, false]);
+  assert.deepEqual(taskList(pass, () => null), { tasks: [], tasksComplete: false });
 });

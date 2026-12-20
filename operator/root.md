@@ -68,6 +68,19 @@ claims, then asks for each subject's next operation as the pack's discovery cont
   hour (`held-claim`);
 - an issue the gate has not judged at its current text gets `screen` or `assess`;
 - an admitted issue no pull request closes goes to `intake` while a slot is free.
+- a pull request no longer open whose work the runtime still keeps (a tab, an open wait, a claim)
+  is named in the result's `endSubjects`, so the runtime closes its tabs, ends its waits and frees
+  its slot. The slot pool runs with `hold: subject`: a slot stays held for its pull request from
+  intake (`slotSubject`) until that subject ends; discovery still names each run's slot.
+
+Every pass also publishes the task list `operator tasks` shows (`tasks`, `tasksComplete`; built by
+`operator/lib/tasks.mjs`), whatever it requests. One card is one task: an issue and the pull request
+that delivers it share the card `issue-<n>` from the gate to the merge, a pull request that closes
+no issue is `pr-<n>`, and the shared `queue` subject belongs to no card. Its phase and stage follow
+the milestone and the reports, `needsOwner` only an action asked of the owner (a question, admission,
+the accept, an answer to a run that stopped for them). Tasks closed in the last 14 days stay as done or cancelled; when that read fails the list
+is published as partial, and a fault in the list publishes none and changes no request.
+`node operator/discover.mjs --tasks` prints the list a pass would publish, writing nothing.
 
 `node operator/discover.mjs --standalone` prints the same decisions without the runtime, naming the
 skill to run by hand; under `operator run --dry-run` discovery delivers no answer and restarts no CI.
@@ -80,7 +93,7 @@ The subject of a pull request is `pr-<n>`, of a gate judgement `issue-<n>`, of i
 | `screen` | the pack's `issue-gate.mjs screen`, with `operator/screen-model.mjs` asking each model | script |
 | `assess`, `assess-verdict` | `operator-judge-issue`, then `issue-gate.mjs assess-verdict` posts it | Codex, read-only; script |
 | `intake` | `operator-intake`: opens the issue's pull request on `<prefix><slot>-<slug>` in a free slot | Claude, in the slot's tab |
-| `plan` | `operator-plan`: the plan through `spec-plan` - in the pull request body's `## Plan` for a small issue, with no record, a spec record in `changes/<yyyy>/Q<n>/` for a complex one - and the verification steps | Claude, in the slot's tab |
+| `plan` | `operator-plan`: the plan through `spec-plan` - a single-file record in `changes/<yyyy>/Q<n>/` for a small issue, a spec folder there for a complex one; never in the pull request body - and the verification steps | Claude, in the slot's tab |
 | `plan-review`, `plan-review-verdict` | `operator-judge-plan`, posted by `operator-plan-review`: `APPROVE` to Development, `REVISE` back to plan (two rounds), `OWNER` to the owner | Codex, read-only; Claude, headless |
 | `implement` | `operator-implement`: `spec-execute` or one subagent to the plan, commits through `git-commit-push`, two rounds | Claude, in the slot's tab |
 | `review`, `review-verdict` | `git-review-pr` as `dev-code-reviewer`, posted by `operator-review` (`ai:reviewed`) | Codex, read-only; Claude, headless |
@@ -90,7 +103,8 @@ The subject of a pull request is `pr-<n>`, of a gate judgement `issue-<n>`, of i
 | `held-claim` | the pack's `held-claim.mjs`, read-only in the pull request's slot | script |
 
 Claude phases are live sessions (`kind: interactive`) in Herdr Core terminals shown as tabs in
-Herdr App, one tab per pull request and phase, continued by that phase's later rounds: a person can
+Herdr App, one tab per pull request and phase, continued by that phase's later rounds (intake's tab
+closes with its run, since it has no pull request yet): a person can
 watch and type into them, though a run never asks the owner from inside it. The root's tabs are in
 space `intelligence`, a slot's in `intelligence-w<n>`, so a tab's space shows the checkout it works
 in. No run tags or releases; after a merge to `main` the owner is asked about a release

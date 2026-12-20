@@ -37,6 +37,10 @@ function colored(node) {
   return Boolean(node.color) || (node.children || []).some(colored)
 }
 
+// The spinner's frame time in the module, which tells its timer from the
+// regular check's.
+const FRAME_MS = 120
+
 // Lets every promise the module left running settle.
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
@@ -48,7 +52,14 @@ async function session(answers, surface = 'terminal') {
   register((event, matcher, hook) => {
     hooks[event] = hook || matcher
   })
-  const host = { toasts: [], statuses: [], runs: [] }
+  const host = { toasts: [], statuses: [], runs: [], timers: [] }
+  // Records a timer instead of running it: a case counts the live ones and
+  // fires them itself.
+  const timer = (kind) => (ms, run) => {
+    const entry = { kind, ms, run, live: true, cancel() { entry.live = false } }
+    host.timers.push(entry)
+    return entry
+  }
   const $ = {
     session: { root: async () => '/project', surfaces: async () => [surface] },
     process: {
@@ -59,7 +70,7 @@ async function session(answers, surface = 'terminal') {
         return typeof answer === 'function' ? answer() : answer
       },
     },
-    clock: { every: () => ({ cancel() {} }), after: () => ({ cancel() {} }) },
+    clock: { every: timer('every'), after: timer('after') },
     ui: {
       toast: (text) => host.toasts.push(text),
       status: (text) => host.statuses.push(text),
@@ -75,6 +86,14 @@ async function session(answers, surface = 'terminal') {
     const tree = await hooks['ui.render']($, { component: 'AbovePrompt', surface }, async () => ENGINE)
     return tree === ENGINE ? null : tree
   }
+  host.retries = () => host.timers.filter((t) => t.live && t.kind === 'after')
+  host.spinners = () => host.timers.filter((t) => t.live && t.kind === 'every' && t.ms === FRAME_MS)
+  host.regular = () => host.timers.filter((t) => t.live && t.kind === 'every' && t.ms !== FRAME_MS)
+  host.fire = async (entry) => {
+    if (entry.kind === 'after') entry.live = false
+    entry.run()
+    await settle()
+  }
   host.command = async (args) => (await hooks['command.run']($, { args })).text
   await hooks['session.start']($, {}, async () => undefined)
   await settle()
@@ -87,6 +106,54 @@ const REFUSAL = {
   exitCode: 4,
   stdout: 'IS_STATUS=ahead-of-engine IS_DETAIL=stamp=1.0.0 engine=0.28.0\n',
   stderr: '  ERROR: project stamped 1.0.0 but this engine is 0.28.0 — a newer major schema; refusing.\n',
+}
+
+const UNKNOWN_CHECK = { exitCode: 1, stdout: 'Checking project...\n', stderr: "ERROR: unknown option '--check'\n" }
+const LOCKED = { exitCode: 1, stdout: '', stderr: 'ERROR: another intelligence sync is running in this project (pid 42)\n' }
+const UPGRADE = 'This project needs a newer Intelligence CLI to sync: intelligence upgrade'
+
+// A scripted answer that arrives only when the case gives it.
+function held() {
+  const call = { run: () => new Promise((resolve) => { call.answer = resolve }) }
+  return call
+}
+
+// A sync asked for while the first check is pending, which then refuses.
+async function refusedWhilePending(refusal, surface) {
+  const first = held()
+  const host = await session([first.run, refusal], surface)
+  const reply = host.command('sync')
+  await settle()
+  first.answer(refusal)
+  assert.match(await reply, /^Intelligence sync not run — .*intelligence upgrade/)
+  assert.deepEqual(host.runs, ['intelligence sync --check'])
+  assert.deepEqual(host.toasts, [UPGRADE])
+  assert.equal(await host.band(), null)
+  assert.equal(host.statuses.at(-1), undefined)
+  assert.equal(host.spinners().length, 0)
+  await host.command('check')
+  assert.deepEqual(host.runs, ['intelligence sync --check', 'intelligence sync --check'])
+}
+
+// The spinner turns for a pending check and a running sync, and each verdict
+// stops it.
+async function spinsUntilVerdict(surface) {
+  const first = held()
+  const sync = held()
+  const host = await session([first.run, sync.run, verdict(0, 'ok')], surface)
+  assert.equal(host.spinners().length, 1)
+  const checking = shown(await host.band())
+  first.answer(verdict(2, 'out-of-date'))
+  await settle()
+  assert.equal(host.spinners().length, 0)
+  const reply = host.command('sync')
+  await settle()
+  assert.equal(host.spinners().length, 1)
+  const syncing = shown(await host.band())
+  sync.answer(verdict(0, 'ok'))
+  await reply
+  assert.equal(host.spinners().length, 0)
+  return { checking, syncing }
 }
 
 const cases = {
@@ -130,6 +197,105 @@ const cases = {
     assert.match(await host.command('sync'), /^Intelligence sync not run/)
     assert.equal(host.runs.length, runs)
     assert.match(await host.command(''), /intelligence upgrade/)
+    assert.equal(host.toasts.length, 1)
+  },
+
+  async 'a CLI without sync --check is told once like a newer major and runs no sync'() {
+    const host = await session([UNKNOWN_CHECK, UNKNOWN_CHECK])
+    assert.equal(await host.band(), null)
+    await host.command('check')
+    assert.match(await host.command(''), /intelligence upgrade/)
+    assert.match(await host.command('sync'), /^Intelligence sync not run — .*intelligence upgrade/)
+    assert.equal(await host.band(), null)
+    assert.deepEqual(host.toasts, [UPGRADE])
+    assert.deepEqual(host.runs, ['intelligence sync --check', 'intelligence sync --check'])
+  },
+
+  async 'an unknown option of another name is a failed check'() {
+    const host = await session([{ exitCode: 1, stdout: '', stderr: "ERROR: unknown option '--other'\n" }])
+    assert.equal(shown(await host.band()), 'Intelligence check failed  /intelligence shows why')
+    assert.deepEqual(host.toasts, [])
+  },
+
+  async 'a sync asked for during a check that rejects --check is not run'() {
+    await refusedWhilePending(UNKNOWN_CHECK, 'terminal')
+  },
+
+  async 'where no band draws, a sync asked for during a check that rejects --check is not run'() {
+    await refusedWhilePending(UNKNOWN_CHECK, 'vscode')
+  },
+
+  async 'a sync asked for during a check that refuses a newer major is not run'() {
+    await refusedWhilePending(REFUSAL, 'terminal')
+  },
+
+  async 'where no band draws, a sync asked for during a check that refuses a newer major is not run'() {
+    await refusedWhilePending(REFUSAL, 'vscode')
+  },
+
+  async 'a lock that stays held is asked again after growing pauses, then only by the regular check'() {
+    const host = await session(Array(12).fill(LOCKED))
+    const pauses = []
+    while (host.retries().length > 0 && pauses.length < 8) {
+      assert.equal(host.retries().length, 1)
+      pauses.push(host.retries()[0].ms / 1000)
+      await host.fire(host.retries()[0])
+    }
+    assert.deepEqual(pauses, [15, 30, 60, 120, 240])
+    assert.deepEqual(host.regular().map((t) => t.ms), [300000])
+    const runs = host.runs.length
+    await host.fire(host.regular()[0])
+    assert.equal(host.runs.length, runs + 1)
+    assert.equal(host.retries().length, 0)
+  },
+
+  async 'a verdict cancels the retry that still waits'() {
+    const host = await session([LOCKED, verdict(0, 'ok')])
+    assert.equal(host.retries().length, 1)
+    await host.command('check')
+    assert.equal(host.retries().length, 0)
+  },
+
+  async 'a sync starts the retry pauses from the shortest again'() {
+    const host = await session([verdict(2, 'out-of-date'), LOCKED, LOCKED, LOCKED, verdict(0, 'ok'), LOCKED])
+    await host.command('check')
+    await host.fire(host.retries()[0])
+    await host.fire(host.retries()[0])
+    assert.deepEqual(host.retries().map((t) => t.ms), [60000])
+    await host.command('sync')
+    assert.deepEqual(host.retries().map((t) => t.ms), [15000])
+  },
+
+  async 'a held lock keeps the last verdict on the line'() {
+    const host = await session([verdict(2, 'out-of-date'), LOCKED])
+    await host.command('check')
+    assert.equal(shown(await host.band()), 'Intelligence needs a sync  1: Sync now')
+  },
+
+  async 'where no band draws, a pending check turns no spinner and its text has no sign'() {
+    const host = await session([held().run], 'vscode')
+    assert.equal(host.spinners().length, 0)
+    assert.equal(host.statuses.at(-1), 'checking…')
+    assert.equal(shown(await host.band()), 'Checking Intelligence…')
+  },
+
+  async 'where no band draws, a running sync turns no spinner and its text has no sign'() {
+    const host = await session([verdict(2, 'out-of-date'), held().run], 'vscode')
+    host.command('sync')
+    await settle()
+    assert.equal(host.spinners().length, 0)
+    assert.equal(host.statuses.at(-1), 'syncing…')
+    assert.equal(shown(await host.band()), 'Syncing Intelligence…')
+  },
+
+  async 'on the terminal the spinner turns before both pending texts until a verdict'() {
+    const { checking, syncing } = await spinsUntilVerdict('terminal')
+    assert.match(checking, /^[·✢✳✶✻✽] Checking Intelligence…$/)
+    assert.match(syncing, /^[·✢✳✶✻✽] Syncing Intelligence…$/)
+  },
+
+  async 'on the desktop the spinner turns until a verdict'() {
+    await spinsUntilVerdict('desktop')
   },
 
   async 'where no band draws, a CLI behind by a major leaves the status line empty'() {
