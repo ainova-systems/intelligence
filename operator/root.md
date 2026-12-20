@@ -73,6 +73,15 @@ claims, then asks for each subject's next operation as the pack's discovery cont
   its slot. The slot pool runs with `hold: subject`: a slot stays held for its pull request from
   intake (`slotSubject`) until that subject ends; discovery still names each run's slot.
 
+Every pass also publishes the task list `operator tasks` shows (`tasks`, `tasksComplete`; built by
+`operator/lib/tasks.mjs`), whatever it requests. One card is one task: an issue and the pull request
+that delivers it share the card `issue-<n>` from the gate to the merge, a pull request that closes
+no issue is `pr-<n>`, and the shared `queue` subject belongs to no card. Its phase and stage follow
+the milestone and the reports, `needsOwner` only an action asked of the owner (a question, admission,
+the accept, an answer to a run that stopped for them). Tasks closed in the last 14 days stay as done or cancelled; when that read fails the list
+is published as partial, and a fault in the list publishes none and changes no request.
+`node operator/discover.mjs --tasks` prints the list a pass would publish, writing nothing.
+
 `node operator/discover.mjs --standalone` prints the same decisions without the runtime, naming the
 skill to run by hand; under `operator run --dry-run` discovery delivers no answer and restarts no CI.
 The subject of a pull request is `pr-<n>`, of a gate judgement `issue-<n>`, of intake `queue`.

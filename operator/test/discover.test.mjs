@@ -69,3 +69,23 @@ test('a pass ends the kept work of pull requests no longer open, and only under 
   assert.equal(idle.status, 'noop');
   assert.equal('endSubjects' in idle, false);
 });
+
+test('the task list rides on every pass result, and a pass without one publishes none', async () => {
+  const { passResult: result } = await import('../discover.mjs');
+  const quiet = result({ next: [], lines: [], tasks: [{ id: 'pr-1', title: 'x', phase: 'ready' }], tasksComplete: true });
+  assert.equal(quiet.status, 'noop');
+  assert.deepEqual([quiet.tasks.length, quiet.tasksComplete], [1, true]);
+  const none = result({ next: [], lines: [] });
+  assert.equal('tasks' in none, false);
+  assert.equal('tasksComplete' in none, false);
+});
+
+test('a fault in the task list publishes nothing and leaves the requests alone; a failed recent read is partial', async () => {
+  const { taskList, passResult: result } = await import('../discover.mjs');
+  const pass = { prs: [], decisions: new Map(), issues: [], candidates: [], cleanup: [], free: [], state: { jobs: [], waits: [] } };
+  assert.equal(taskList({ ...pass, prs: null }, () => ({ prs: [], issues: [] })), null);
+  const next = [{ operation: 'plan', subject: 'pr-2', key: 'k' }];
+  const failed = result({ next, lines: [], tasks: undefined });
+  assert.deepEqual([failed.status, failed.next, 'tasks' in failed], ['done', next, false]);
+  assert.deepEqual(taskList(pass, () => null), { tasks: [], tasksComplete: false });
+});
