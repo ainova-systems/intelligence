@@ -1088,7 +1088,7 @@ fired() { [ ! -e "$CTL/$1" ]; }
 # Hosts: native links, a link target with an inner newline, a named pipe.
 links_ok() {
     rm -f "$TMP/links-probe"
-    MSYS=winsymlinks:nativestrict ln -s target "$TMP/links-probe" 2>/dev/null && [ -L "$TMP/links-probe" ]
+    ln -s target "$TMP/links-probe" 2>/dev/null && [ -L "$TMP/links-probe" ]
 }
 # inner_newline_targets_ok — the host can spell a link target with a newline
 # inside it, and readlink returns that target and one newline. It asks nothing
@@ -1096,7 +1096,7 @@ links_ok() {
 inner_newline_targets_ok() {
     rm -rf "$TMP/inl-probe"
     mkdir "$TMP/inl-probe" || return 1
-    MSYS=winsymlinks:nativestrict ln -s "a"$'\n'"b" "$TMP/inl-probe/link" 2>/dev/null || return 1
+    ln -s "a"$'\n'"b" "$TMP/inl-probe/link" 2>/dev/null || return 1
     [ -L "$TMP/inl-probe/link" ] || return 1
     readlink -- "$TMP/inl-probe/link" > "$TMP/inl-probe/target" || return 1
     printf 'a\nb\n' | cmp -s - "$TMP/inl-probe/target"
@@ -1420,9 +1420,10 @@ echo '== The comparison starts no process per generated entry =='
 # Wrappers log each cmp, cat, readlink, find and wc started on the engine's
 # scratch directory or on the private copy it renders in (the rendered side),
 # after the engine line in the operations log, and each ln on the scratch
-# directory only: the adapter's own ln writes into the private copy. The
-# arguments of each cat and readlink on the scratch directory go to tool-args,
-# and only calls there meet the markers. A cp
+# directory only: the adapter's own ln writes into the private copy. Each cat
+# and readlink on the scratch directory logs to tool-args its tool and first
+# path, a tab, and the last snapshot path it reads, so a blank in the temporary
+# directory splits nothing; only calls there meet the markers. A cp
 # that restores the snapshot records the size of every file the engine holds
 # beside it. Markers in $CTL, as in the contract cases: fail-<tool> fails every
 # call; once-read (cmp and cat) and once-readlink fail the first call naming
@@ -1456,7 +1457,13 @@ case "$*" in
             exec "$REAL" "$@"
         fi
         echo "$T" >> "$LOG"
-        case "$T" in cat|readlink) printf '%s\n' "$T $*" >> "$ARGS" ;; esac
+        case "$T" in
+            cat|readlink)
+                last="${!#}"
+                if [ "$T" = readlink ] && [ "$#" -ge 5 ]; then k=$(($# - 3)); last="${!k}"; fi
+                printf '%s %s\t%s\n' "$T" "${2:-}" "$last" >> "$ARGS"
+                ;;
+        esac
         if [ -e "$D/fail-$T" ]; then echo "wrapper: $T failed" >&2; exit 2; fi
         G="$T"
         case "$T" in cmp|cat) G=read ;; esac
@@ -1561,6 +1568,14 @@ printf "one\n" > "$O/file-1"
 printf "two\n" > "$O/file-2"
 printf "three\n" > "$O/line
 break"'
+# GNU wc quotes such a name: two newlines in a row share one escape, and a
+# quote or a tab beside them takes another.
+FX_NLNAMES='
+printf "one\n" > "$O/file-1"
+printf "two\n" > "$O/file-2"
+printf "three\n" > "$O/it'"'"'s	two
+
+breaks"'
 FX_THREE='
 printf "one\n" > "$O/file-1"
 printf "two\n" > "$O/file-2"
@@ -1636,20 +1651,21 @@ fi
 # The files of the first and of the last chunk, as the batch read them.
 grep '^cat .*/data/0/' "$TMP/tool-args" > "$TMP/chunk-args"
 check test "$(wc -l < "$TMP/chunk-args")" -ge 3
-read -ra words < "$TMP/chunk-args"
-first_file="${words[2]##*/}"
-read -ra words <<< "$(tail -n 1 "$TMP/chunk-args")"
-last_file="${words[${#words[@]} - 1]##*/}"
+IFS=$'\t' read -r head last < "$TMP/chunk-args"
+first_file="${head##*/}"
+IFS=$'\t' read -r head last <<< "$(tail -n 1 "$TMP/chunk-args")"
+last_file="${last##*/}"
 check test "$first_file" != "$last_file"
 if links_ok; then
     grep '^readlink .*/data/0/' "$TMP/tool-args" > "$TMP/chunk-args"
-    read -ra words < "$TMP/chunk-args"
-    first_link="${words[2]##*/}"
-    read -ra words <<< "$(tail -n 1 "$TMP/chunk-args")"
-    last_link="${words[${#words[@]} - 4]##*/}"
+    IFS=$'\t' read -r head last < "$TMP/chunk-args"
+    first_link="${head##*/}"
+    IFS=$'\t' read -r head last <<< "$(tail -n 1 "$TMP/chunk-args")"
+    last_link="${last##*/}"
     check test "$first_link" != "$last_link"
 fi
 for name in "$first_file" "$last_file"; do
+    check test -f "$CP/.probe/$name"
     check mutate "printf changed > '.probe/$name'"
     verdict
     check is_differs
@@ -1657,6 +1673,7 @@ for name in "$first_file" "$last_file"; do
 done
 if links_ok; then
     for name in "$first_link" "$last_link"; do
+        check test -L "$CP/.probe/$name"
         check mutate "rm '.probe/$name'; ln -s other '.probe/$name'"
         verdict
         check is_differs
@@ -1683,13 +1700,15 @@ THREE="$COUNTS"
 
 echo '-- A file name with a newline among several files is read by the batch --'
 if newline_files_ok; then
-    fx "$FX_NLNAME"
-    counted
-    check is_same
-    check test "$COUNTS" = "$THREE"
-    check mutate "printf changed > .probe/file-2"
-    verdict
-    check is_differs
+    for fixture in "$FX_NLNAME" "$FX_NLNAMES"; do
+        fx "$fixture"
+        counted
+        check is_same
+        check test "$COUNTS" = "$THREE"
+        check mutate "printf changed > .probe/file-2"
+        verdict
+        check is_differs
+    done
 else
     echo 'SKIP newline file-name case: host cannot name a file with a newline'
 fi

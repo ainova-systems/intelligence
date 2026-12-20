@@ -310,8 +310,9 @@ compare_sync_entries() {
 # check starts a fixed number of processes per chunk instead of one per entry
 # (process budget, intelligence/rules/engine.md). A chunk closes when the path
 # names of its files or of its links reach CSC_LIMIT characters, counted as the
-# arguments its batch passes (Windows has the smallest command line), at the
-# start of every snapshotted path, and when the walk ends.
+# arguments its batch passes with their separators or boundary links (Windows
+# has the smallest command line), at the start of every snapshotted path, and
+# when the walk ends.
 CSC_LIMIT=16384
 CSC_SNAP=()
 CSC_LIVE=()
@@ -334,7 +335,7 @@ csc_add() {
     CSC_SNAP+=("$2")
     CSC_LIVE+=("$3")
     if [ "$1" = f ]; then
-        CSC_FCH=$((CSC_FCH + ${#2} + ${#3}))
+        CSC_FCH=$((CSC_FCH + ${#2} + ${#3} + 2 * ${#CSC_SEP}))
     else
         CSC_LCH=$((CSC_LCH + ${#2} + ${#3} + 2 * ${#CSC_BOUNDARY}))
     fi
@@ -406,51 +407,36 @@ csc_links() {
     done
 }
 
-# csc_read_sizes <name>... — read the answer of one LC_ALL=C wc -c for those
-# names into CSC_SIZES, in argument order: one entry per name, one total line,
-# then the end. An entry is blanks, digits, a blank and the name as given; GNU
-# wc quotes a name holding a newline on one line, BSD wc prints it over several.
-# Returns 1 for an answer it cannot read. Builtins only.
+# csc_read_sizes <count> — read one LC_ALL=C wc -c answer for <count> names,
+# each followed by the separator file, into CSC_SIZES in argument order. An
+# entry runs from a line of blanks, digits, a blank and a name to the
+# separator's own line, so no name is parsed: GNU wc quotes a name holding a
+# newline, BSD wc prints it over several lines. Then one total line and the
+# end. Returns 1 for an answer it cannot read. Builtins only.
 csc_read_sizes() {
-    local line="" size name want acc quoted rest j=0 k=0 empty="''"
-    local nl_quoted="'\$'\\n''"
-    local -a lines=()
-    while IFS= read -r line; do lines+=("$line"); done < "$SYNC_TX_DIR/batch.sizes"
-    [ -z "$line" ] || return 1
+    local n="$1" line="" size k=0 start=1 total=0 sep="0 $CSC_SEP"
     CSC_SIZES=()
-    for want in "$@" total; do
-        [ "$j" -lt "${#lines[@]}" ] || return 1
-        line="${lines[j]}"
-        j=$((j + 1))
+    while IFS= read -r line; do
         line="${line#"${line%%[![:blank:]]*}"}"
-        size="${line%% *}"
-        name="${line#* }"
-        case "$size" in ''|*[!0-9]*) return 1 ;; esac
-        [ "$name" != "$line" ] || return 1
-        if [ "$name" != "$want" ]; then
-            case "$want" in *$'\n'*) ;; *) return 1 ;; esac
-            quoted="'"
-            rest="$want"
-            while :; do
-                case "$rest" in
-                    *$'\n'*) quoted="$quoted${rest%%$'\n'*}$nl_quoted"; rest="${rest#*$'\n'}" ;;
-                    *) quoted="$quoted$rest'"; break ;;
-                esac
-            done
-            if [ "${name//$empty/}" != "${quoted//$empty/}" ]; then
-                acc="$name"
-                while [ "$acc" != "$want" ]; do
-                    case "$want" in "$acc"$'\n'*) ;; *) return 1 ;; esac
-                    [ "$j" -lt "${#lines[@]}" ] || return 1
-                    acc="$acc"$'\n'"${lines[j]}"
-                    j=$((j + 1))
-                done
+        if [ "$k" -lt "$n" ] && [ "$line" = "$sep" ]; then
+            [ "$start" -eq 0 ] || return 1
+            k=$((k + 1))
+            start=1
+        elif [ "$start" -eq 1 ]; then
+            [ "$total" -eq 0 ] || return 1
+            size="${line%% *}"
+            case "$size" in ''|*[!0-9]*) return 1 ;; esac
+            [ "$size" != "$line" ] || return 1
+            if [ "$k" -lt "$n" ]; then
+                CSC_SIZES[k]="$size"
+                start=0
+            else
+                total=1
             fi
         fi
-        [ "$want" = total ] || CSC_SIZES[k]="$size"
-        k=$((k + 1))
-    done
-    [ "$j" -eq "${#lines[@]}" ]
+    done < "$SYNC_TX_DIR/batch.sizes"
+    # read stops at the end; a last line without its newline is left in line.
+    [ -z "$line" ] && [ "$k" -eq "$n" ] && [ "$total" -eq 1 ]
 }
 
 # csc_files <n> <snapshot file>... <rendered file>... — each side's files
@@ -460,14 +446,19 @@ csc_read_sizes() {
 # reader's status is seen. Returns 0 same, 1 differs, 4 cat or cmp failed, 5
 # the batch alone failed (wc, or a stream shorter or longer than its files).
 csc_files() {
-    local n="$1" rc=0 i snap_sum=0 live_sum=0
+    local n="$1" rc=0 i snap_sum=0 live_sum=0 arg
+    local -a sized=()
     shift
     cat -- "${@:1:n}" > "$SYNC_TX_DIR/batch.snap" || return 4
     cat -- "${@:n+1}" > "$SYNC_TX_DIR/batch.live" || return 4
     cmp -s "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live" || rc=$?
     case "$rc" in 0|1) ;; *) return 4 ;; esac
-    LC_ALL=C wc -c -- "$@" "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live" > "$SYNC_TX_DIR/batch.sizes" || return 5
-    csc_read_sizes "$@" "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live" || return 5
+    for arg in "$@" "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live"; do
+        sized+=("$arg" "$CSC_SEP")
+    done
+    : > "$CSC_SEP" || return 5
+    LC_ALL=C wc -c -- "${sized[@]}" > "$SYNC_TX_DIR/batch.sizes" || return 5
+    csc_read_sizes $((2 * n + 2)) || return 5
     for ((i = 0; i < n; i++)); do
         snap_sum=$((snap_sum + CSC_SIZES[i]))
         live_sum=$((live_sum + CSC_SIZES[n + i]))
@@ -560,6 +551,7 @@ compare_sync_snapshot() {
     local index rel present live snap entry sub other walk=0
     csc_reset
     CSC_BOUNDARY="$SYNC_TX_DIR/boundary"
+    CSC_SEP="$SYNC_TX_DIR/batch.sep"
     CSC_BOUNDARY_TRIED=""
     while IFS=$'\t' read -r index rel present; do
         [ -n "$rel" ] || continue
