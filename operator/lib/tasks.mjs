@@ -53,7 +53,7 @@ export function safeLink(name, ref) {
 
 const latest = (times) => times.filter((time) => time && !Number.isNaN(Date.parse(time)))
   .reduce((newest, time) => (!newest || Date.parse(time) > Date.parse(newest) ? time : newest), null);
-const iso = (time) => (time ? new Date(Date.parse(time)).toISOString() : null);
+const iso = (time) => (time && !Number.isNaN(Date.parse(time)) ? new Date(Date.parse(time)).toISOString() : null);
 
 /** A card in the contract's shape: limits applied, absent optional fields left out. */
 function card({ id, title, phase, stage, outcome, needsOwner, why, next, updatedAt, description, links = [], subjects = [] }) {
@@ -115,11 +115,13 @@ function openPrCard(pr, decision, { issueNumbers, issuesByNumber, config, workfl
       if (newestReport(pr.notes ?? [], 'Plan review')) { phase = 'in_progress'; stage = 'plan review'; }
       else if (running) { phase = 'in_progress'; stage = 'planning'; }
     }
-    if (pr.role === 'humanReview' && !labels.has(L.accepted)) {
+    // Discovery's own decision says when the pull request waits for the owner: the accept in owner
+    // review, or an answer to an ai:manual or ai:failed outcome that nobody has given yet.
+    const owed = decision?.skip === 'waiting for the owner' || /\bwaits for the owner$/.test(decision?.skip ?? '');
+    if (owed && !asked) {
       needsOwner = true;
-      next = 'the owner accepts or returns it';
+      next = pr.role === 'humanReview' ? 'the owner accepts or returns it' : 'the owner answers the run\'s outcome';
     }
-    if (labels.has('ai:manual')) needsOwner = true;
     if (decision?.request) {
       next = next ?? NEXT_OPERATION[decision.request.operation] ?? `the runtime runs ${decision.request.operation}`;
       if (decision.request.input?.reason) why = `next round: ${decision.request.input.reason}`;
@@ -223,7 +225,14 @@ export function buildTasks({ prs, decisions = new Map(), issues = [], candidates
   const cards = new Map();
   const add = (task, fallbackId) => {
     if (!cards.has(task.id)) cards.set(task.id, task);
-    else if (fallbackId && !cards.has(fallbackId)) cards.set(fallbackId, { ...task, id: fallbackId });
+    else if (fallbackId && !cards.has(fallbackId)) {
+      // A second pull request for an issue another card already shows carries only its own subject and link.
+      const own = { ...task, id: fallbackId, subjects: (task.subjects ?? []).filter((s) => s.subject === fallbackId) };
+      own.links = (task.links ?? []).filter((link) => link.name.startsWith('pull request'));
+      if (!own.links.length) delete own.links;
+      if (!own.subjects.length) delete own.subjects;
+      cards.set(fallbackId, own);
+    }
   };
   for (const pr of prs) {
     const task = openPrCard(pr, decisions.get(pr.number), { issueNumbers: deliveredBy.get(pr.number) ?? [], issuesByNumber, config, workflow, waits, jobs });

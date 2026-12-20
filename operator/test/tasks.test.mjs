@@ -56,10 +56,27 @@ test('a question on the task waits for the owner, from the runtime wait or the l
 });
 
 test('owner review needs the owner until the pull request is accepted', () => {
-  const waiting = build({ prs: [pr(8, { role: 'humanReview', milestone: 'Human Review' })] }).tasks[0];
-  assert.deepEqual([waiting.phase, waiting.stage, waiting.needsOwner], ['review', 'owner review', true]);
-  const accepted = build({ prs: [pr(8, { role: 'humanReview', labels: new Set([config.labels.accepted]) })] }).tasks[0];
+  const review = pr(8, { role: 'humanReview', milestone: 'Human Review' });
+  const waiting = build({ prs: [review], decisions: new Map([[8, { skip: 'waiting for the owner' }]]) }).tasks[0];
+  assert.deepEqual([waiting.phase, waiting.stage, waiting.needsOwner, waiting.next], ['review', 'owner review', true, 'the owner accepts or returns it']);
+  const accepted = build({ prs: [{ ...review, labels: new Set([config.labels.accepted]) }], decisions: new Map([[8, { request: { operation: 'merge', input: {} } }]]) }).tasks[0];
   assert.equal(accepted.needsOwner, false);
+});
+
+test('an ai:manual or ai:failed outcome needs the owner only until they answer it', () => {
+  for (const label of ['ai:manual', 'ai:failed']) {
+    const stopped = pr(12, { labels: new Set([label]) });
+    const unanswered = build({ prs: [stopped], decisions: new Map([[12, { skip: `${label} waits for the owner` }]]) }).tasks[0];
+    assert.equal(unanswered.needsOwner, true, label);
+    const answered = build({ prs: [stopped], decisions: new Map([[12, { request: { operation: 'implement', input: {} } }]]) }).tasks[0];
+    assert.equal(answered.needsOwner, false, label);
+  }
+});
+
+test('an unreadable time is left out rather than failing the list', () => {
+  const list = build({ issues: [issue(13, { revisedAt: 'not a time', createdAt: undefined })] });
+  assert.equal(list.tasks[0].updatedAt, undefined);
+  assert.equal(list.tasksComplete, true);
 });
 
 test('a hold is the owner\'s, but not an action asked of them', () => {
@@ -154,4 +171,7 @@ test('past the card limit the list is partial', () => {
 test('two open pull requests delivering one issue keep a card each', () => {
   const list = build({ prs: [pr(70, { closes: [5] }), pr(71, { closes: [5] })], issues: [issue(5)] });
   assert.deepEqual(list.tasks.map((task) => task.id), ['issue-5', 'pr-71']);
+  const second = list.tasks[1];
+  assert.deepEqual(second.subjects, [{ workflow, subject: 'pr-71' }]);
+  assert.deepEqual(second.links.map((link) => link.ref), [`${REPO}/pull/71`]);
 });
