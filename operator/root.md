@@ -78,7 +78,7 @@ Every pass also publishes the task list `operator tasks` shows (`tasks`, `tasksC
 that delivers it share the card `issue-<n>` from the gate to the merge, a pull request that closes
 no issue is `pr-<n>`, and the shared `queue` subject belongs to no card. Its phase and stage follow
 the milestone and the reports, `needsOwner` only an action asked of the owner (a question, admission,
-the accept). Tasks closed in the last 14 days stay as done or cancelled; when that read fails the list
+the accept, an answer to a run that stopped for them). Tasks closed in the last 14 days stay as done or cancelled; when that read fails the list
 is published as partial, and a fault in the list publishes none and changes no request.
 `node operator/discover.mjs --tasks` prints the list a pass would publish, writing nothing.
 
