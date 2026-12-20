@@ -87,10 +87,13 @@ sync_lock_read_owner() {
 # sync_lock_holder_gone — true only when no process of the holder remains: its
 # whole process group when the owner recorded one, else its pid. Only "No such
 # process" proves that; a permission refusal is another user's live process,
-# and any other answer keeps the lock.
+# and any other answer keeps the lock. A waiting command asks on every look, so
+# a live holder this user may signal is asked without the subshell that reading
+# the message takes.
 sync_lock_holder_gone() {
     local target="$IS_LOCK_PID" answer
     [ -z "$IS_LOCK_PGID" ] || target="-$IS_LOCK_PGID"
+    kill -0 -- "$target" 2>/dev/null && return 1
     answer="$(LC_ALL=C kill -0 -- "$target" 2>&1)" && return 1
     case "$answer" in *"No such process"*) return 0 ;; esac
     return 1
@@ -157,7 +160,9 @@ sync_lock_acquire() {
     while :; do
         took=0
         SYNC_LOCK_TMPDIRS=()
-        if mkdir "$lock" 2>/dev/null; then
+        # While the lock stands, `mkdir` could only fail: do not start it on
+        # every look. It still decides who gets the lock once it is gone.
+        if [ ! -d "$lock" ] && mkdir "$lock" 2>/dev/null; then
             took=1
         elif sync_lock_is_stale "$lock" && mkdir "$lock.takeover" 2>/dev/null; then
             # The takeover lock is taken only for a lock that already looks

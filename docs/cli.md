@@ -166,16 +166,22 @@ session, in a toast naming `intelligence upgrade`, and draws no line for it:
 behind by a minor or patch it keeps showing the CLI's verdict and offering the
 sync, since the CLI keeps syncing behind its own warning; behind by a major,
 which the CLI refuses, it shows nothing and offers no sync (decision 0033). A
-project plugin loads only in a folder the person has trusted, and a cloud or
-remote session that does not load project plugins shows nothing. A first
+CLI without `sync --check` is told the same way as one behind by a major. The
+plugin starts no sync with either, even when one was asked for while the check
+still ran: `/intelligence sync` replies that the sync was not run and names
+`intelligence upgrade`. A project plugin loads only in a folder the person has
+trusted, and a cloud or remote session that does not load project plugins shows
+nothing. A first
 `sync --check` with no record renders the project privately, which can take
 minutes on Windows/Git Bash; the mod waits for it up to just under the
 five-minute interval and never starts a check while one of its own is pending;
 a check abandoned at that timeout can still finish beside the next one. While a
 check holds the project lock, a person's own `intelligence sync` waits for it
 instead of refusing. When another command holds the lock, the line keeps the
-last verdict and the check asks again after 15 seconds, then after longer
-pauses up to the five-minute interval.
+last verdict and the check asks again after 15 seconds, then after pauses that
+double up to four minutes; from then on only the regular five-minute check
+asks. A verdict cancels the waiting retry, and after a sync from the plugin the
+pauses start at 15 seconds again.
 Evidence: Claude Code's [mods reference](https://code.claude.com/docs/en/plugins/mods/reference),
 [create a mod](https://code.claude.com/docs/en/plugins/mods/create) and
 [troubleshoot a mod](https://code.claude.com/docs/en/plugins/mods/troubleshoot),

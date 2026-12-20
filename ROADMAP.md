@@ -297,6 +297,26 @@ once; the editor's rendered output is byte-identical to before; a project that h
 not run `intelligence init` since gets a `status --check` problem naming each new
 path.
 
+### 14. The Claude Code plugin shows its state twice in VS Code
+
+**Problem.** The plugin takes the VS Code extension for a surface that draws no
+line above the prompt and sets a status line there instead, as
+[decision 0022](decisions/0022-render-a-claude-code-plugin-from-the-claude-adapter.md)
+and `docs/cli.md` say. Claude Code's
+[mods interface page](https://code.claude.com/docs/en/plugins/mods/interface) now
+says that the extension, from version 2.1.299, draws `AbovePrompt` in the chat
+panel and shows each mod's status line in a stack directly above the prompt box.
+A current extension can therefore show both the plugin's line and its status line.
+
+**Deliver.** Treat VS Code as a surface that draws the line where the extension
+does, keep the status line for a surface that draws none, and correct the plugin's
+comments, decision 0022 and `docs/cli.md` in the same change.
+
+**Acceptance.** In a current VS Code extension a needed sync shows once, as the line
+with its `Sync now` button, and no status line repeats it; a surface without the
+line still gets the status line; the terminal and the Desktop app draw what they
+drew before.
+
 ## Adapter candidates
 
 Assessment date: September 5, 2026. “Existing” refers to current Intelligence code;

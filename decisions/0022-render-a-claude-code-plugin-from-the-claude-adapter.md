@@ -86,9 +86,10 @@ must never reach into it (decision 0001).
    `kind` file, and a writing command that finds a check holding the lock
    waits for it, up to five minutes for each check, saying so. A check never
    waits: it refuses any holder at once, so it cannot queue ahead of a waiting
-   writer, and the mod shows that as another command running. A writing
-   holder is still refused at once, so the one-writer guarantee is unchanged.
-   The mod's own sync first waits for a check it started.
+   writer. While another command holds the lock, the mod keeps the last
+   verdict and asks again. A writing holder is still refused at once, so the
+   one-writer guarantee is unchanged. The mod's own sync first waits for a
+   check it started.
 
 ## Consequences
 
@@ -103,7 +104,8 @@ must never reach into it (decision 0001).
   starts a check while one of its own is pending; a check abandoned at that
   timeout can still finish beside the next one. When another command holds
   the lock, the check yields, the last verdict stays, and the check asks
-  again after pauses that grow from 15 seconds to the five-minute interval.
+  again after pauses that grow from 15 seconds to four minutes; from then on
+  only the regular five-minute check asks.
 - A command started while a check runs now pauses for it instead of failing
   at once. An older CLI does not write the mark, so its checks are still
   refused by every other command, as before.
