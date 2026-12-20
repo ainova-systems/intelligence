@@ -69,8 +69,9 @@ claims, then asks for each subject's next operation as the pack's discovery cont
 - an issue the gate has not judged at its current text gets `screen` or `assess`;
 - an admitted issue no pull request closes goes to `intake` while a slot is free.
 - a pull request no longer open whose work the runtime still keeps (a tab, an open wait, a claim)
-  is named in the result's `endSubjects`, so the runtime closes its tabs and ends its waits. The
-  runtime's slot option `hold: subject` stays off here: discovery already names each run's slot.
+  is named in the result's `endSubjects`, so the runtime closes its tabs, ends its waits and frees
+  its slot. The slot pool runs with `hold: subject`: a slot stays held for its pull request from
+  intake (`slotSubject`) until that subject ends; discovery still names each run's slot.
 
 `node operator/discover.mjs --standalone` prints the same decisions without the runtime, naming the
 skill to run by hand; under `operator run --dry-run` discovery delivers no answer and restarts no CI.
@@ -93,7 +94,8 @@ The subject of a pull request is `pr-<n>`, of a gate judgement `issue-<n>`, of i
 | `held-claim` | the pack's `held-claim.mjs`, read-only in the pull request's slot | script |
 
 Claude phases are live sessions (`kind: interactive`) in Herdr Core terminals shown as tabs in
-Herdr App, one tab per pull request and phase, continued by that phase's later rounds: a person can
+Herdr App, one tab per pull request and phase, continued by that phase's later rounds (intake's tab
+closes with its run, since it has no pull request yet): a person can
 watch and type into them, though a run never asks the owner from inside it. The root's tabs are in
 space `intelligence`, a slot's in `intelligence-w<n>`, so a tab's space shows the checkout it works
 in. No run tags or releases; after a merge to `main` the owner is asked about a release
