@@ -21,8 +21,10 @@ root:
   args: ['--permission-mode', 'auto']
 pools:
   # Slots w1 and w2 (operator/config.json `slots`): locked worktrees of this checkout the runtime
-  # creates and resets. A pull request lives in its slot from intake until it merges or closes.
+  # creates and resets. A pull request lives in its slot from intake until it merges or closes, and
+  # the runtime holds the slot for it until then (`hold: subject`, ended by `endSubjects`).
   slot:
+    hold: subject
     workspaces:
       w: { count: 2, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
 workflows:
@@ -54,8 +56,9 @@ workflows:
           file {input}. Post nothing. Answer only with the JSON your output schema requires.
       assess-verdict: { kind: script, command: 'd="$(dirname "${OPERATOR_MANIFEST:-operator.yaml}")"; OPERATOR_CONFIG="$d/operator/config.json" node "$d/.intelligence/packages/@ainova-systems/operator-development/skills/operator-contract/scripts/issue-gate.mjs" assess-verdict', timeout: 5m, retries: 2, retryDelay: 30m }
       # The phases a person can watch and steer: live Claude sessions in the slot's tab, one per pull
-      # request and phase, continued by that phase's later rounds.
-      intake:         { kind: interactive, engine: claude, skill: operator-intake,    model: sonnet, pool: slot, placement: herdr, tabs: per-subject, timeout: 1h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', medium] }
+      # request and phase, continued by that phase's later rounds. Intake has no pull request yet, so
+      # its tab closes with its run and keeps no slot for the queue.
+      intake:         { kind: interactive, engine: claude, skill: operator-intake,    model: sonnet, pool: slot, placement: herdr, timeout: 1h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', medium] }
       plan:           { kind: interactive, engine: claude, skill: operator-plan,      model: opus,   pool: slot, placement: herdr, tabs: per-subject, timeout: 2h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
       implement:      { kind: interactive, engine: claude, skill: operator-implement, model: opus,   pool: slot, placement: herdr, tabs: per-subject, timeout: 4h, retries: 2, retryDelay: 30m, args: ['--permission-mode', auto, '--effort', high] }
       verify:         { kind: interactive, engine: claude, skill: operator-verify,    model: sonnet, pool: slot, placement: herdr, tabs: per-subject, timeout: 2h, retries: 2, retryDelay: 30m, notify: [done, needs-input, failed], args: ['--permission-mode', auto, '--effort', high] }
