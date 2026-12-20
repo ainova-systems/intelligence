@@ -11,6 +11,7 @@
 //   node operator/discover.mjs --steps-digest <n>  the steps digest of a pull request
 //   node operator/discover.mjs --body-digest <n> [--body <path>]   its body digest, or that file's
 //   node operator/discover.mjs --owner-input <n>   the owner input since the latest stage report
+//   node operator/discover.mjs --tasks             the task list a pass would publish, writing nothing
 //
 // The pack scripts are read from the installed packages (`.intelligence/packages`, or
 // INTELLIGENCE_PACKAGES). Under `operator run --dry-run` (OPERATOR_DRY_RUN) it delivers no answer and
@@ -22,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   answers, fingerprint, heldDecision, listOf, otherJobs, ownerInput, profileValues, roleOf, route, slotOf, staleClaim, urlNumber,
 } from './lib/discovery.mjs';
+import { buildTasks, RECENT_DAYS, RECENT_LIMIT } from './lib/tasks.mjs';
 
 if (process.argv.includes('--describe')) {
   process.stdout.write('{"contract": 1}\n');
@@ -80,6 +82,29 @@ function runtimeState() {
 }
 
 const NOTHING = { jobs: [], waits: [], tabs: [], claims: new Map() };
+
+/**
+ * The pull requests and issues closed within the task list's window (lib/tasks.mjs), newest first and
+ * at most RECENT_LIMIT of each, or null when the read fails: the list is then published as partial,
+ * never as one in which those tasks ended.
+ */
+function readRecent(now = Date.now()) {
+  const since = new Date(now - RECENT_DAYS * 86_400_000).toISOString().slice(0, 10);
+  try {
+    const prs = JSON.parse(forgeLib.gh(['pr', 'list', '--state', 'closed', '--search', `closed:>=${since}`, '--limit', String(RECENT_LIMIT),
+      '--json', 'number,url,title,body,state,closedAt,labels']))
+      .map((raw) => ({
+        number: raw.number, url: raw.url, title: raw.title, state: String(raw.state ?? '').toLowerCase(), closedAt: raw.closedAt,
+        labels: (raw.labels ?? []).map((label) => label.name), closes: forgeLib.closesOf(raw.body, forgeLib.repositoryOf(raw.url)),
+      }));
+    const issues = config.issues ? JSON.parse(forgeLib.gh(['issue', 'list', '--state', 'closed', '--search', `closed:>=${since}`, '--limit', String(RECENT_LIMIT),
+      '--json', 'number,url,title,stateReason,closedAt']))
+      .map((raw) => ({ number: raw.number, url: raw.url, title: raw.title, closedAt: raw.closedAt, stateReason: String(raw.stateReason ?? 'completed').toLowerCase() })) : [];
+    return { prs, issues };
+  } catch {
+    return null;
+  }
+}
 
 /** What discovery reads about one open pull request. */
 function readPr(pr, { needThreads = true } = {}) {
@@ -179,21 +204,23 @@ const STANDALONE_SKILL = {
 };
 
 /** One discovery pass: every request, every skip, and the writes it made or would make. */
-function pass({ standalone = false, slotHolds = [] } = {}) {
+function pass({ standalone = false, slotHolds = [], readOnly = false } = {}) {
+  const writes = !dryRun && !readOnly;
   const state = standalone ? NOTHING : runtimeState();
   const open = forgeLib.listPrs();
   const prs = open.map((pr) => readPr(pr));
   const next = [];
   const lines = [];
   const notesOf = new Map(prs.map((pr) => [pr.number, pr.notes]));
+  const decisions = new Map();
 
   // Owner answers to the questions runs asked on their pull requests resume the operation that asked.
   if (!standalone) {
     for (const { wait, reply } of answers(state.waits, (n) => notesOf.get(n), config)) {
       const args = ['trigger', wait.workflow ?? workflow, wait.on ?? 'answer', '--subject', wait.subject, '--key', wait.key,
         '--input', JSON.stringify({ question: wait.key, reply: reply.url }), '--id', `answer:${wait.subject}:${wait.key}:${urlNumber(reply.url)}`];
-      if (!dryRun) operatorCli(args);
-      lines.push(`${dryRun ? 'would deliver' : 'delivered'} the owner's answer to ${wait.key} on ${wait.subject}`);
+      if (writes) operatorCli(args);
+      lines.push(`${!writes ? 'would deliver' : 'delivered'} the owner's answer to ${wait.key} on ${wait.subject}`);
     }
   }
 
@@ -201,11 +228,12 @@ function pass({ standalone = false, slotHolds = [] } = {}) {
     if (!standalone) {
       const restart = stalledCi(pr);
       if (restart) {
-        if (!dryRun) forgeLib.restartCi(restart.raw, restart.unscheduled, restart.step, { config });
-        lines.push(`${dryRun ? 'would restart' : 'restarted'} CI of #${pr.number} (${restart.step})`);
+        if (writes) forgeLib.restartCi(restart.raw, restart.unscheduled, restart.step, { config });
+        lines.push(`${!writes ? 'would restart' : 'restarted'} CI of #${pr.number} (${restart.step})`);
       }
     }
     const decision = decide(pr, state, { standalone });
+    decisions.set(pr.number, decision);
     if (decision.held) { next.push(decision.held); lines.push(`#${pr.number}: held-claim (${decision.held.key})`); continue; }
     if (decision.skip) { if (pr.role) lines.push(`#${pr.number} waits: ${decision.skip}`); continue; }
     next.push(decision.request);
@@ -243,7 +271,25 @@ function pass({ standalone = false, slotHolds = [] } = {}) {
   // waits end (operator-contract > discovery-contract.md > Ended work). By hand nothing ends.
   const ended = endedWork(state, open, { standalone, slotHolds });
   if (ended.length) lines.push(`ended: ${ended.join(', ')}`);
-  return { next: admitQueueRequests(next, config), lines, ended };
+  const list = standalone ? null : taskList({ prs, decisions, issues, candidates, cleanup, free, state });
+  if (list) lines.push(`tasks: ${list.tasks.length}${list.tasksComplete ? '' : ' (partial)'}`);
+  return { next: admitQueueRequests(next, config), lines, ended, ...(list ?? {}) };
+}
+
+/**
+ * The task list of this pass, or null when it cannot be built: a fault in the list never changes the
+ * requests, the ended work or the run's status, and publishing nothing keeps the runtime's last list.
+ */
+export function taskList({ prs, decisions, issues, candidates, cleanup, free, state }, recent = readRecent) {
+  try {
+    return buildTasks({
+      prs, decisions, issues, candidates: candidates.map((issue) => issue.number), cleanup: cleanup.map((issue) => issue.number),
+      freeSlots: free.length, waits: state.waits, jobs: state.jobs, recent: recent(), config, workflow,
+    });
+  } catch (error) {
+    process.stderr.write(`tasks: not published: ${String(error?.message || error).split('\n')[0]}\n`);
+    return null;
+  }
 }
 
 /** The pull requests no longer open whose work the runtime still keeps; by hand, none. */
@@ -253,10 +299,15 @@ export function endedWork(state, open, { standalone = false, slotHolds = [] } = 
 }
 
 /** The runtime result of one pass: ended work is named in endSubjects and counts as done. */
-export function passResult({ next, lines, ended = [] }) {
+export function passResult({ next, lines, ended = [], tasks, tasksComplete }) {
   const counts = [...new Set(next.map((r) => r.operation))].map((op) => `${next.filter((r) => r.operation === op).length} ${op}`);
   if (ended.length) counts.push(`${ended.length} ended`);
-  return { status: next.length || ended.length ? 'done' : 'noop', message: counts.join(', ') || 'nothing to start', evidence: lines, next, ...(ended.length ? { endSubjects: ended } : {}) };
+  return {
+    status: next.length || ended.length ? 'done' : 'noop', message: counts.join(', ') || 'nothing to start', evidence: lines, next,
+    ...(ended.length ? { endSubjects: ended } : {}),
+    // The task list rides on every pass, whatever it requests (lib/tasks.mjs).
+    ...(Array.isArray(tasks) ? { tasks, tasksComplete: tasksComplete === true } : {}),
+  };
 }
 
 function argument(flag) {
@@ -272,6 +323,11 @@ function main() {
   if (process.argv.includes('--standalone')) {
     const { lines } = pass({ standalone: true });
     process.stdout.write(`${lines.length ? lines.join('\n') : 'nothing to do'}\n`);
+    return;
+  }
+  if (process.argv.includes('--tasks')) {
+    const { tasks, tasksComplete } = pass({ readOnly: true });
+    process.stdout.write(`${JSON.stringify(tasks ? { tasks, tasksComplete } : { error: 'the task list could not be built' }, null, 2)}\n`);
     return;
   }
   const requestFor = one('--request');
@@ -291,7 +347,7 @@ function main() {
   }
   const inputFor = one('--owner-input');
   if (inputFor !== null) { process.stdout.write(`${JSON.stringify(ownerInput(forgeLib.notes(inputFor, forgeLib.gh, config), config))}\n`); return; }
-  if (!process.env.OPERATOR_INPUT) throw new Error('usage: discover.mjs [--standalone | --request <n> | --steps-digest <n> | --body-digest <n> [--body <path>] | --owner-input <n>], or under the runtime');
+  if (!process.env.OPERATOR_INPUT) throw new Error('usage: discover.mjs [--standalone | --tasks | --request <n> | --steps-digest <n> | --body-digest <n> [--body <path>] | --owner-input <n>], or under the runtime');
 
   const input = JSON.parse(readFileSync(process.env.OPERATOR_INPUT, 'utf8'));
   let result;
