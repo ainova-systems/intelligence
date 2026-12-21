@@ -4,6 +4,12 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.7]
+
+### Changed
+
+- A `sync --check` that renders compares the result without starting a process per generated file or link.
+
 ## [0.30.6]
 
 ### Fixed

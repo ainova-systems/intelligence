@@ -306,10 +306,257 @@ compare_sync_entries() {
     fi
 }
 
+# The comparison settles regular files and nested links a chunk at a time, so a
+# check starts a fixed number of processes per chunk instead of one per entry
+# (process budget, intelligence/rules/engine.md). A chunk closes when the path
+# names of its files or of its links reach CSC_LIMIT characters, counted as the
+# arguments its batch passes with their separators or boundary links (Windows
+# has the smallest command line), at the start of every snapshotted path, and
+# when the walk ends.
+CSC_LIMIT=16384
+CSC_SNAP=()
+CSC_LIVE=()
+CSC_KIND=()
+CSC_TARGETS=()
+CSC_SIZES=()
+
+csc_reset() {
+    CSC_SNAP=()
+    CSC_LIVE=()
+    CSC_KIND=()
+    CSC_FCH=0
+    CSC_LCH=0
+}
+
+# csc_add <f|l> <snapshot entry> <rendered entry> — queue a pair of regular
+# files or of links, in walk order; settles the chunk once it is full.
+csc_add() {
+    CSC_KIND+=("$1")
+    CSC_SNAP+=("$2")
+    CSC_LIVE+=("$3")
+    if [ "$1" = f ]; then
+        CSC_FCH=$((CSC_FCH + ${#2} + ${#3} + 2 * ${#CSC_SEP}))
+    else
+        CSC_LCH=$((CSC_LCH + ${#2} + ${#3} + 2 * ${#CSC_BOUNDARY}))
+    fi
+    [ "$CSC_FCH" -ge "$CSC_LIMIT" ] || [ "$CSC_LCH" -ge "$CSC_LIMIT" ] || return 0
+    csc_settle
+}
+
+# The batch's output files are emptied as soon as it has run: a stream left
+# behind could fill the disk the restore and the reports still write to.
+csc_empty() {
+    : > "$SYNC_TX_DIR/batch.links"
+    : > "$SYNC_TX_DIR/batch.snap"
+    : > "$SYNC_TX_DIR/batch.live"
+    : > "$SYNC_TX_DIR/batch.sizes"
+}
+
+# csc_read_links <links> — split one readlink answer into CSC_TARGETS. Every
+# link was followed by the boundary link, whose target is the scratch
+# directory's name, so a target ends at a line equal to that name and may span
+# several. Returns 3 for an incomplete answer (no final newline, fewer
+# boundaries than links, nothing where a target should be): a failed readlink.
+# Returns 5 for more than was asked, a failure only the batch has. Builtins only.
+csc_read_links() {
+    local n="$1" line="" cur="" have=0 k=0
+    CSC_TARGETS=()
+    while IFS= read -r line; do
+        if [ "$line" = "$SYNC_TX_DIR" ]; then
+            [ "$have" -eq 1 ] || return 3
+            [ "$k" -lt "$n" ] || return 5
+            CSC_TARGETS[k]="$cur"
+            k=$((k + 1))
+            cur=""
+            have=0
+        elif [ "$have" -eq 1 ]; then
+            cur="$cur"$'\n'"$line"
+        else
+            cur="$line"
+            have=1
+        fi
+    done < "$SYNC_TX_DIR/batch.links"
+    # read stops at the end; a last line without its newline is left in line.
+    [ -z "$line" ] || return 3
+    [ "$k" -eq "$n" ] || return 3
+    [ "$have" -eq 0 ] || return 5
+}
+
+# csc_links <snap> <boundary> <live> <boundary>... — one readlink for both
+# sides of the chunk's link pairs, compared as compare_sync_entries does.
+# Returns 0 same, 1 differs, 3 readlink failed, 5 the batch alone failed.
+csc_links() {
+    local n=$(($# / 2)) i before target
+    if [ -z "$CSC_BOUNDARY_TRIED" ]; then
+        CSC_BOUNDARY_TRIED=1
+        ln -s "$SYNC_TX_DIR" "$CSC_BOUNDARY" || return 5
+    fi
+    [ -L "$CSC_BOUNDARY" ] || return 5
+    readlink -- "$@" > "$SYNC_TX_DIR/batch.links" || return 3
+    csc_read_links "$n" || return $?
+    for ((i = 0; i < n; i += 2)); do
+        before="${CSC_TARGETS[i]}"
+        target="${CSC_TARGETS[i + 1]}"
+        # Source links inside the private copy refer to its root. Compare the
+        # generated target in the original project's coordinate system.
+        if [ -n "${IS_SYNC_CHECK_ROOT:-}" ] && [ -n "${IS_SYNC_CHECK:-}" ]; then
+            case "$before" in "$REPO_ROOT") before="$IS_SYNC_CHECK_ROOT" ;; "$REPO_ROOT"/*) before="$IS_SYNC_CHECK_ROOT/${before#"$REPO_ROOT/"}" ;; esac
+            case "$target" in "$REPO_ROOT") target="$IS_SYNC_CHECK_ROOT" ;; "$REPO_ROOT"/*) target="$IS_SYNC_CHECK_ROOT/${target#"$REPO_ROOT/"}" ;; esac
+        fi
+        [ "$before" = "$target" ] || return 1
+    done
+}
+
+# csc_read_sizes <count> — read one LC_ALL=C wc -c answer for <count> names,
+# each followed by the separator file, into CSC_SIZES in argument order. An
+# entry runs from a line of blanks, digits, a blank and a name to the
+# separator's own line, so no name is parsed: GNU wc quotes a name holding a
+# newline, BSD wc prints it over several lines. Then one total line and the
+# end. Returns 1 for an answer it cannot read. Builtins only.
+csc_read_sizes() {
+    local n="$1" line="" size k=0 start=1 total=0 sep="0 $CSC_SEP"
+    CSC_SIZES=()
+    while IFS= read -r line; do
+        line="${line#"${line%%[![:blank:]]*}"}"
+        if [ "$k" -lt "$n" ] && [ "$line" = "$sep" ]; then
+            [ "$start" -eq 0 ] || return 1
+            k=$((k + 1))
+            start=1
+        elif [ "$start" -eq 1 ]; then
+            [ "$total" -eq 0 ] || return 1
+            size="${line%% *}"
+            case "$size" in ''|*[!0-9]*) return 1 ;; esac
+            [ "$size" != "$line" ] || return 1
+            if [ "$k" -lt "$n" ]; then
+                CSC_SIZES[k]="$size"
+                start=0
+            else
+                total=1
+            fi
+        fi
+    done < "$SYNC_TX_DIR/batch.sizes"
+    # read stops at the end; a last line without its newline is left in line.
+    [ -z "$line" ] && [ "$k" -eq "$n" ] && [ "$total" -eq 1 ]
+}
+
+# csc_files <n> <snapshot file>... <rendered file>... — each side's files
+# written one after the other into one stream, the streams compared by one cmp,
+# then the sizes of every file and both streams from one wc: equal streams that
+# split at the same places hold equal files. Both streams go to files, so every
+# reader's status is seen. Returns 0 same, 1 differs, 4 cat or cmp failed, 5
+# the batch alone failed (wc, or a stream shorter or longer than its files).
+csc_files() {
+    local n="$1" rc=0 i snap_sum=0 live_sum=0 arg
+    local -a sized=()
+    shift
+    cat -- "${@:1:n}" > "$SYNC_TX_DIR/batch.snap" || return 4
+    cat -- "${@:n+1}" > "$SYNC_TX_DIR/batch.live" || return 4
+    cmp -s "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live" || rc=$?
+    case "$rc" in 0|1) ;; *) return 4 ;; esac
+    for arg in "$@" "$SYNC_TX_DIR/batch.snap" "$SYNC_TX_DIR/batch.live"; do
+        sized+=("$arg" "$CSC_SEP")
+    done
+    : > "$CSC_SEP" || return 5
+    LC_ALL=C wc -c -- "${sized[@]}" > "$SYNC_TX_DIR/batch.sizes" || return 5
+    csc_read_sizes $((2 * n + 2)) || return 5
+    for ((i = 0; i < n; i++)); do
+        snap_sum=$((snap_sum + CSC_SIZES[i]))
+        live_sum=$((live_sum + CSC_SIZES[n + i]))
+    done
+    [ "$snap_sum" -eq "${CSC_SIZES[2 * n]}" ] && [ "$live_sum" -eq "${CSC_SIZES[2 * n + 1]}" ] || return 5
+    [ "$rc" -eq 0 ] || return 1
+    for ((i = 0; i < n; i++)); do
+        [ "${CSC_SIZES[i]}" -eq "${CSC_SIZES[n + i]}" ] || return 1
+    done
+}
+
+# csc_batch [l|f] — run the chunk's batch, or only its links or files half. A
+# difference in one half is the answer only once the other half was read too;
+# a failed call ends the batch. Returns as csc_links and csc_files do.
+csc_batch() {
+    local only="${1:-}" i rc=0 found=0
+    local -a links=() snaps=() lives=()
+    for ((i = 0; i < ${#CSC_KIND[@]}; i++)); do
+        if [ "${CSC_KIND[i]}" = l ]; then
+            links+=("${CSC_SNAP[i]}" "$CSC_BOUNDARY" "${CSC_LIVE[i]}" "$CSC_BOUNDARY")
+        else
+            snaps+=("${CSC_SNAP[i]}")
+            lives+=("${CSC_LIVE[i]}")
+        fi
+    done
+    if [ "${#links[@]}" -gt 0 ] && [ "$only" != f ]; then
+        csc_links "${links[@]}" || rc=$?
+        case "$rc" in 0) ;; 1) found=1 ;; *) return "$rc" ;; esac
+    fi
+    if [ "${#snaps[@]}" -gt 0 ] && [ "$only" != l ]; then
+        rc=0
+        csc_files "${#snaps[@]}" "${snaps[@]}" "${lives[@]}" || rc=$?
+        case "$rc" in 0) ;; 1) found=1 ;; *) return "$rc" ;; esac
+    fi
+    return "$found"
+}
+
+# csc_settle — compare every pending pair: 0 same, 1 differs, 2 error. A chunk
+# of one pair is compared as before. A batch in which a call failed has no
+# answer: its pairs are compared one by one in walk order, and a failed call
+# that the pairs one by one do not repeat is told apart by running its half
+# once more - a second failure is the batch's own, a success means a failure
+# passed, which is an error placed at the chunk's first pair of that kind.
+csc_settle() {
+    local n="${#CSC_KIND[@]}" rc=0 again=0 prc i kind first=-1 diff=-1
+    [ "$n" -gt 0 ] || return 0
+    if [ "$n" -eq 1 ]; then
+        compare_sync_entries "${CSC_SNAP[0]}" "${CSC_LIVE[0]}" || rc=$?
+        csc_reset
+        return "$rc"
+    fi
+    csc_batch || rc=$?
+    csc_empty
+    case "$rc" in 0|1) csc_reset; return "$rc" ;; esac
+    kind=f
+    [ "$rc" -ne 3 ] || kind=l
+    for ((i = 0; i < n; i++)); do
+        [ "$first" -ge 0 ] || [ "${CSC_KIND[i]}" != "$kind" ] || first="$i"
+    done
+    for ((i = 0; i < n; i++)); do
+        prc=0
+        compare_sync_entries "${CSC_SNAP[i]}" "${CSC_LIVE[i]}" || prc=$?
+        case "$prc" in
+            0) ;;
+            1) [ "$diff" -ge 0 ] || diff="$i" ;;
+            *)
+                csc_reset
+                [ "$diff" -ge 0 ] || return 2
+                return 1
+                ;;
+        esac
+    done
+    if [ "$rc" -ne 5 ] && { [ "$diff" -lt 0 ] || [ "$diff" -ge "$first" ]; }; then
+        csc_batch "$kind" || again=$?
+        csc_empty
+        if [ "$again" -ne "$rc" ]; then
+            csc_reset
+            return 2
+        fi
+    fi
+    csc_reset
+    [ "$diff" -lt 0 ] || return 1
+}
+
+# The walk runs once and stops at its first answer. Regular files and nested
+# links go into the pending chunk before anything else about them is decided;
+# names, kinds and executable bits are settled by builtins. A pending chunk is
+# settled before any later answer counts.
 compare_sync_snapshot() {
-    local index rel present live snap entry sub
+    local index rel present live snap entry sub other walk=0
+    csc_reset
+    CSC_BOUNDARY="$SYNC_TX_DIR/boundary"
+    CSC_SEP="$SYNC_TX_DIR/batch.sep"
+    CSC_BOUNDARY_TRIED=""
     while IFS=$'\t' read -r index rel present; do
         [ -n "$rel" ] || continue
+        # No chunk holds pairs of two snapshotted paths.
+        csc_settle || return $?
         live="$REPO_ROOT/$rel"
         snap="$SYNC_TX_DIR/data/$index"
         if [ "$present" != 1 ]; then
@@ -333,13 +580,37 @@ compare_sync_snapshot() {
         find "$live" -print0 > "$SYNC_TX_DIR/live.list" || return 2
         while IFS= read -r -d '' entry; do
             sub="${entry#"$snap"}"
-            compare_sync_entries "$entry" "$live$sub" || return $?
+            other="$live$sub"
+            if [ -L "$entry" ]; then
+                [ -L "$other" ] || { walk=1; break; }
+                csc_add l "$entry" "$other" || return $?
+            elif [ -L "$other" ]; then
+                walk=1
+                break
+            elif [ -f "$entry" ] && [ -f "$other" ]; then
+                # Queued before its executable bit is looked at: a file's
+                # bytes come first, as in compare_sync_entries.
+                csc_add f "$entry" "$other" || return $?
+                if [ -x "$entry" ]; then
+                    [ -x "$other" ] || { walk=1; break; }
+                else
+                    [ ! -x "$other" ] || { walk=1; break; }
+                fi
+            elif [ ! -d "$entry" ] || [ ! -d "$other" ]; then
+                # Neither a file, a directory nor a link: never read.
+                walk=1
+                break
+            fi
         done < "$SYNC_TX_DIR/snapshot.list"
+        [ "$walk" -eq 0 ] || break
         while IFS= read -r -d '' entry; do
             sub="${entry#"$live"}"
-            [ -e "$snap$sub" ] || [ -L "$snap$sub" ] || return 1
+            [ -e "$snap$sub" ] || [ -L "$snap$sub" ] || { walk=1; break; }
         done < "$SYNC_TX_DIR/live.list"
+        [ "$walk" -eq 0 ] || break
     done < "$SYNC_TX_INDEX"
+    csc_settle || return $?
+    return "$walk"
 }
 
 finish_sync_transaction() {
