@@ -119,6 +119,12 @@ and stops; the issue gets one line pointing there. Answer with a comment on the 
 posts each answer where discovery reads it, and lists the pull requests waiting for the accept.
 A run that ended `ai:manual` or `ai:failed` goes on after an owner comment below its outcome report.
 
+The root session the owner talks to (the runtime's communication session) does not relay or
+summarise these questions itself. When a runtime notice names a question, or `operator waits` or an
+`owner:question` label shows one still open, it tells the owner in one line how many wait and
+suggests running `/operator-answer-questions`, which asks them one at a time, each explained from
+zero. It does not start that skill on its own.
+
 ## Which checks decide
 
 `bash cli/tests/verify.sh` and CI (`operator/config.json` `ciWorkflows`), then `ai:reviewed`,
