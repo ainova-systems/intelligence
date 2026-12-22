@@ -15,9 +15,11 @@ non-prerelease GitHub Release is already published:
 - When a pending patch receives a feature or breaking change, promote the
   pending version to the required SemVer level before merge.
 
-A merge that leaves `engine/VERSION` without its published GitHub Release is
-followed by suggesting that release to the owner; a merge that leaves no pending
-version asks nothing. Release timing stays the owner's decision.
+This repository's form of `git-workflow` > Released, also after a merge by the
+Operator pipeline (decision 0038): a merge that leaves `engine/VERSION` without
+its published GitHub Release is followed by suggesting that release to the owner,
+and a merge that leaves no pending version asks nothing, since nothing waits to
+be released. Release timing stays the owner's decision.
 
 Changelog headings contain the version only, with no date. GitHub Release is the
 authority for publication time. The file has no `[Unreleased]` section: exact
