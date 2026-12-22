@@ -6,7 +6,7 @@ argument-hint: "<models|defects>, or the runtime's input file"
 
 # Run a maintenance check
 
-The `maintenance` workflow's weekly checks (decision 0040), each in a slot of its own. A check reads
+The `maintenance` workflow's weekly checks (decision 0040), run in its slot `m1`. A check reads
 `main` and files what it finds as issues; the issue gate and the development pipeline take each one
 to a reviewed pull request the owner accepts. A check never edits, commits, pushes or opens a pull
 request.

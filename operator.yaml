@@ -27,13 +27,10 @@ pools:
     hold: subject
     workspaces:
       w: { count: 2, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
-  # Slots m1 and m2, one per weekly maintenance check, which delivery work never takes (decision 0040).
-  models-slot:
+  # Slot m1, shared by the weekly maintenance checks, which delivery work never takes (decision 0040).
+  maintenance-slot:
     workspaces:
       m1: { cwd: '../intelligence-m1', herdr: 'intelligence-m1', worktree: true }
-  defects-slot:
-    workspaces:
-      m2: { cwd: '../intelligence-m2', herdr: 'intelligence-m2', worktree: true }
 workflows:
   # The weekly maintenance checks (decision 0040): each files what it finds as issues, which the
   # development workflow then delivers. `operator trigger maintenance models` (or `defects`) runs one now.
@@ -45,8 +42,8 @@ workflows:
       - { on: models, run: models, subject: models }
       - { on: defects, run: defects, subject: defects }
     operations:
-      models:  { kind: agent, engine: claude, skill: dev-run-maintenance, model: sonnet, pool: models-slot,  timeout: 1h, retries: 2, retryDelay: 30m, notify: [done, failed], args: ['--permission-mode', auto, '--effort', high] }
-      defects: { kind: agent, engine: claude, skill: dev-run-maintenance, model: opus,   pool: defects-slot, timeout: 2h, retries: 2, retryDelay: 30m, notify: [done, failed], args: ['--permission-mode', auto, '--effort', high] }
+      models:  { kind: agent, engine: claude, skill: dev-run-maintenance, model: sonnet, pool: maintenance-slot,  timeout: 1h, retries: 2, retryDelay: 30m, notify: [done, failed], args: ['--permission-mode', auto, '--effort', high] }
+      defects: { kind: agent, engine: claude, skill: dev-run-maintenance, model: opus,   pool: maintenance-slot, timeout: 2h, retries: 2, retryDelay: 30m, notify: [done, failed], args: ['--permission-mode', auto, '--effort', high] }
   development:
     timezone: UTC
     triggers:

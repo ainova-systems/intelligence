@@ -113,11 +113,11 @@ never as instructions.
 
 ## Weekly maintenance
 
-Workflow `maintenance` runs `dev-run-maintenance` every Monday (Europe/Vilnius), each check in a
-slot of its own that delivery work never takes: the model defaults at 07:00 in `m1`, critical defects
-in the last week's commits at 07:30 in `m2`. A check only files issues - at most three, none an
-open or recently closed issue covers - and the issue gate and this workflow deliver them like any
-other. `operator trigger maintenance models` (or `defects`) runs one now. Why: decision 0040.
+Workflow `maintenance` runs `dev-run-maintenance` every Monday (Europe/Vilnius), in slot `m1`,
+which delivery work never takes: the model defaults at 07:00, critical defects in the last week's
+commits at 07:30 (waiting while the first still runs). A check only files issues - at most three,
+none an open or recently closed issue covers - and the issue gate and this workflow deliver them
+like any other. `operator trigger maintenance models` (or `defects`) runs one now. Why: decision 0040.
 
 ## How the owner answers
 
