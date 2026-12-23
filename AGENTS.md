@@ -84,6 +84,7 @@ Source of truth: `intelligence/` | Sync: `intelligence sync` | Install: `npm ins
 | intelligence-upgrade | Upgrade Intelligence and installed packages with migration checks |
 | [dev-build-adapter](intelligence/skills/dev-build-adapter/SKILL.md) | Implement and verify built-in or project-owned Intelligence adapters |
 | [dev-review-product](intelligence/skills/dev-review-product/SKILL.md) | Judge one finished pull request head of this repository as product - architecture, CLI user experience, compatibility - read-only, and answer APPROVE or RETURN with a route. The Operator workflow's product_review_skill; posts nothing. |
+| [dev-run-maintenance](intelligence/skills/dev-run-maintenance/SKILL.md) | Run one weekly maintenance check - model defaults or critical defects - and file its findings as issues |
 | [dev-run-roadmap](intelligence/skills/dev-run-roadmap/SKILL.md) | Implement one roadmap batch through a merge-ready PR |
 | [dev-update-model-defaults](intelligence/skills/dev-update-model-defaults/SKILL.md) | Move tier model defaults to current vendor models |
 
@@ -464,7 +465,7 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>` and `../intelligence-m1`: worktrees the
 runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
 worktree in which the workflow itself is changed (`operator/root.md` > Changing this
 workflow). A run started in a slot works there and creates no other.
