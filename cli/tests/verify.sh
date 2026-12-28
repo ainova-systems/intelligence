@@ -118,9 +118,13 @@ run_suites() {
     # mawk creates x[k] on the left of `x[k] = (k in x) ? ...` before the right
     # side tests it. Where mawk is installed but is not the awk on PATH, the
     # engine's unit suite runs once more with mawk as `awk`.
+    # Captured before the test: under pipefail, `grep -q` closing the pipe early
+    # can fail the pipeline and misread mawk as another awk.
+    local awk_version
+    awk_version="$(awk -W version </dev/null 2>&1 || true)"
     if ! command -v mawk >/dev/null 2>&1; then
         skipped+=("tests: unit-engine under mawk — mawk is not on PATH")
-    elif ! awk -W version </dev/null 2>&1 | grep -q '^mawk'; then
+    elif [ "${awk_version#mawk}" = "$awk_version" ]; then
         banner "test: unit-engine under mawk"
         local mawk_dir
         mawk_dir="$(mktemp -d)"
