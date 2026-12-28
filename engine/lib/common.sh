@@ -3773,7 +3773,10 @@ IS_PKG_REF_AWK='
         }
         PKR_ALIAS_RAW[pkr_cur] = v
         if (!pkr_alias_ok(v)) return
-        pkr_holders[v] = (v in pkr_holders) ? pkr_holders[v] ", " pkr_cur : pkr_cur
+        # Test membership before the assignment: mawk creates pkr_holders[v] on the
+        # left before it evaluates `v in pkr_holders` on the right.
+        if (v in pkr_holders) pkr_holders[v] = pkr_holders[v] ", " pkr_cur
+        else pkr_holders[v] = pkr_cur
         pkr_count[v]++
         pkr_alias[v] = pkr_cur
     }

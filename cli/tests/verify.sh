@@ -113,6 +113,21 @@ run_suites() {
         banner "test: $suite"
         bash "cli/tests/$suite.sh" "$REPO" || rc=1
     done
+    # Ubuntu installs mawk as its awk, while CI's Ubuntu runners select gawk,
+    # and the two disagree on behaviour the engine has relied on by accident -
+    # mawk creates x[k] on the left of `x[k] = (k in x) ? ...` before the right
+    # side tests it. Where mawk is installed but is not the awk on PATH, the
+    # engine's unit suite runs once more with mawk as `awk`.
+    if ! command -v mawk >/dev/null 2>&1; then
+        skipped+=("tests: unit-engine under mawk — mawk is not on PATH")
+    elif ! awk -W version </dev/null 2>&1 | grep -q '^mawk'; then
+        banner "test: unit-engine under mawk"
+        local mawk_dir
+        mawk_dir="$(mktemp -d)"
+        ln -s "$(command -v mawk)" "$mawk_dir/awk"
+        PATH="$mawk_dir:$PATH" bash cli/tests/unit-engine.sh "$REPO" || rc=1
+        rm -rf "$mawk_dir"
+    fi
     # The session monitor's helper ships as a JavaScript skill resource and runs
     # where node does; without node it is reported, never passed.
     banner "test: unit-monitor-session"

@@ -4,6 +4,12 @@ All notable changes to Intelligence are recorded here.
 
 Legacy Intelligence Sync history remains in its [archive](https://github.com/ainova-systems/intelligence-sync/blob/main/CHANGELOG.md).
 
+## [0.30.8]
+
+### Fixed
+
+- On systems whose `awk` is mawk, the default on Ubuntu and Debian, a package alias declared by several packages is reported with exactly those package names, without a leading comma.
+
 ## [0.30.7]
 
 ### Changed
