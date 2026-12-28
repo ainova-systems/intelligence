@@ -27,7 +27,18 @@ pools:
     hold: subject
     workspaces:
       w: { count: 2, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
+  # The release slot r1, which only the weekly release takes (decision 0039).
+  release-slot:
+    workspaces:
+      r: { count: 1, cwd: '../intelligence-{name}', herdr: 'intelligence-{name}', worktree: true }
 workflows:
+  # The weekly release (decision 0039, release.md > Weekly release): Mondays at 09:00 in Vilnius.
+  release:
+    timezone: Europe/Vilnius
+    triggers:
+      - { cron: '0 9 * * 1', run: release, subject: release }
+    operations:
+      release: { kind: interactive, engine: claude, skill: operator-release, model: sonnet, pool: release-slot, placement: herdr, timeout: 1h, retries: 2, retryDelay: 30m, notify: [done, needs-input, failed], args: ['--permission-mode', auto, '--effort', high] }
   development:
     timezone: UTC
     triggers:

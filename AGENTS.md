@@ -411,6 +411,7 @@ auto-detect what is absent. The Operator keys are the operator-development pack'
 - verify_section: Manual Verification
 - qa_checks: none
 - digest_exclude: none
+- scheduled_release: on
 
 
 # Intelligence product repository
@@ -464,7 +465,8 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>` and the release slot
+`../intelligence-r1`: worktrees the
 runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
 worktree in which the workflow itself is changed (`operator/root.md` > Changing this
 workflow). A run started in a slot works there and creates no other.
@@ -474,7 +476,8 @@ workflow). A run started in a slot works there and creates no other.
 Intelligence has a stable release line. Publishing a matching non-prerelease
 GitHub Release sends `X.Y.Z` to npm `latest` and advances a stale `next` without
 replacing a newer preview line; a later GitHub prerelease advances `next` to
-`X.Y.Z-rc.N`. Release timing remains an owner decision, and public registry traffic
+`X.Y.Z-rc.N`. Release timing remains an owner decision - taken once as a weekly release on Mondays
+(decision 0039, `release.md`) - and public registry traffic
 changes are coordinated separately from product publishing.
 
 
@@ -525,4 +528,14 @@ prerelease. The release workflow publishes artifacts and never commits back to
 
 The Intelligence tag line starts at `v0.11.0`. Legacy Intelligence Sync tags are
 never recreated here.
+
+## Weekly release
+
+The owner authorized a release every Monday at 09:00, Europe/Vilnius (decision 0039): the Operator
+`release` workflow runs `operator-release`, which publishes the pending version when `main` is green
+and no merged pull request's deployment step stands open, and asks the owner about an open one. A
+deployment step is closed by a note on its pull request ending with
+`<!-- operator:release-step-done -->`, posted by whoever applied it. After a merge, the report says the
+change goes out on the next Monday instead of asking about a release; a release the owner asks for
+earlier runs `git-create-release` as before.
 

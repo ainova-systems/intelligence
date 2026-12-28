@@ -104,3 +104,4 @@ auto-detect what is absent. The Operator keys are the operator-development pack'
 - verify_section: Manual Verification
 - qa_checks: none
 - digest_exclude: none
+- scheduled_release: on

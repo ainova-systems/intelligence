@@ -49,3 +49,13 @@ prerelease. The release workflow publishes artifacts and never commits back to
 
 The Intelligence tag line starts at `v0.11.0`. Legacy Intelligence Sync tags are
 never recreated here.
+
+## Weekly release
+
+The owner authorized a release every Monday at 09:00, Europe/Vilnius (decision 0039): the Operator
+`release` workflow runs `operator-release`, which publishes the pending version when `main` is green
+and no merged pull request's deployment step stands open, and asks the owner about an open one. A
+deployment step is closed by a note on its pull request ending with
+`<!-- operator:release-step-done -->`, posted by whoever applied it. After a merge, the report says the
+change goes out on the next Monday instead of asking about a release; a release the owner asks for
+earlier runs `git-create-release` as before.

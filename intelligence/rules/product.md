@@ -53,7 +53,8 @@ Two directories now carry the word: `intelligence/` is this project's own conten
 
 Work in the checkout you were started in, on a short-lived branch as `git-workflow`
 describes. Never create a `git worktree` of this repository: the owner's instruction.
-The exceptions are the Operator runtime's slots, `../intelligence-w<n>`: worktrees the
+The exceptions are the Operator runtime's slots, `../intelligence-w<n>` and the release slot
+`../intelligence-r1`: worktrees the
 runtime creates, locks and resets for its runs (`operator/root.md`), and the detached
 worktree in which the workflow itself is changed (`operator/root.md` > Changing this
 workflow). A run started in a slot works there and creates no other.
@@ -63,5 +64,6 @@ workflow). A run started in a slot works there and creates no other.
 Intelligence has a stable release line. Publishing a matching non-prerelease
 GitHub Release sends `X.Y.Z` to npm `latest` and advances a stale `next` without
 replacing a newer preview line; a later GitHub prerelease advances `next` to
-`X.Y.Z-rc.N`. Release timing remains an owner decision, and public registry traffic
+`X.Y.Z-rc.N`. Release timing remains an owner decision - taken once as a weekly release on Mondays
+(decision 0039, `release.md`) - and public registry traffic
 changes are coordinated separately from product publishing.
